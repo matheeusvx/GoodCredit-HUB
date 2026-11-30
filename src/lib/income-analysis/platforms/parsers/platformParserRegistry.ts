@@ -5,6 +5,7 @@ import type {
   PlatformParserContext,
   PlatformProvider,
 } from "../../../../types/platformIncome";
+import { parse99IncomeDocument } from "./ninetyNineParser";
 import { parseUberIncomeDocument } from "./uberParser";
 
 type PlatformParser = (
@@ -15,6 +16,7 @@ type PlatformParser = (
 
 const PLATFORM_PARSERS: Partial<Record<PlatformProvider, PlatformParser>> = {
   UBER: parseUberIncomeDocument,
+  "99": parse99IncomeDocument,
 };
 
 export function parsePlatformIncomeDocument(

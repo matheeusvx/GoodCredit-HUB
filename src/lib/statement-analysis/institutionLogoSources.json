@@ -124,10 +124,10 @@
   {
     "id": "99",
     "homepage": "https://99app.com",
-    "logo": null,
-    "source": null,
-    "fallbackReason": "Pacotes oficiais de marca retornaram HTTP 429; fallback neutro mantido.",
-    "referencePage": "https://99app.com/imprensa/"
+    "logo": "/institutions/99.png",
+    "source": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/0e/50/17/0e5017b3-3171-ff14-c7d4-0cd8ad8ba98e/Placeholder.mill/100x100bb.png",
+    "sha256": "e42d2a74469ee64d3f351bd7a9fb9a70c53d12b17ff887ecd99c6c006e5233d8",
+    "referencePage": "https://apps.apple.com/br/app/99-corridas-food-pay/id553663691"
   },
   {
     "id": "LALAMOVE",

@@ -59,8 +59,10 @@ export function resolveInstitution(lines: ReconstructedPdfLine[], selected: Inst
     return block(`Seleção incompatível: você escolheu ${choice.label}, mas o documento foi identificado como ${detected.label}. Revise a seleção deste arquivo antes de prosseguir.`);
   }
   if (effective?.capability === "UNSUPPORTED") return { ...block(`${effective.label}: documento ainda não suportado. Nenhum valor de renda foi extraído. Remova este arquivo ou revise sua seleção.`), readingMethod: "UNSUPPORTED" };
-  if (choice?.capability === "SPECIFIC_PLATFORM" && platform.platform !== choice.provider) return block(`Não foi possível confirmar um comprovante ${choice.label} compatível. Revise a seleção ou o documento antes de prosseguir.`);
-  if (effective?.capability === "SPECIFIC_PLATFORM") return { ...result, readingMethod: "PLATFORM", parserId: effective.parserId };
+  if (effective?.capability === "SPECIFIC_PLATFORM") {
+    if (platform.platform !== effective.provider) return block(`Não foi possível confirmar um comprovante ${effective.label} compatível. Revise a seleção ou o documento antes de prosseguir.`);
+    return { ...result, readingMethod: "PLATFORM", parserId: effective.parserId };
+  }
   if (effective?.capability === "GENERIC_BANK") {
     if (!bankStructure) return block(`O documento não apresenta estrutura bancária compatível com leitura genérica de ${effective.label}. Revise a seleção ou o arquivo.`);
     return { ...result, bankCode: effective.bankCode, readingMethod: "GENERIC_BANK", parserId: "generic", warnings: ["Leitura bancária genérica: confiança reduzida; revisão das movimentações e conciliação obrigatória.", ...(!detected && choice ? ["A instituição informada não pôde ser confirmada no documento."] : [])] };

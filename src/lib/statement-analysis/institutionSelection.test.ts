@@ -10,6 +10,7 @@ import { UBER_MONTHLY_FIXTURES } from "../income-analysis/platforms/__fixtures__
 import { getStatementParser } from "../income-analysis/pdf/parsers/parserRegistry";
 import { NUBANK_JUNE_2026_SANITIZED_LINES } from "../income-analysis/pdf/parsers/__fixtures__/nubankJune2026Sanitized";
 import { SHOPEE_PAY_STATEMENT_SANITIZED } from "../income-analysis/pdf/parsers/__fixtures__/shopeePayStatementSanitized";
+import { calculatePlatformIncomeResult } from "../income-analysis/platforms/rules/calculatePlatformIncome";
 
 const lines = (values: string[]) => values.map((text) => syntheticLine(text));
 const coordinateLine = (text: string, columns: Array<[string, number]>) => ({ ...syntheticLine(text), items: columns.map(([value, x]) => ({ text: value, x, y: 700, width: 40, height: 10, pageNumber: 1 })) });
@@ -17,12 +18,33 @@ vi.mock("../income-analysis/pdf/pdfLoader", () => ({ loadPdfFile: vi.fn() }));
 vi.mock("../income-analysis/pdf/pdfTextExtractor", () => ({ extractPdfText: vi.fn() }));
 const santander = () => [syntheticLine("BANCO SANTANDER"), ...santanderSynthetic(2)];
 const generic = (bank: string) => lines([bank, "Extrato bancário Conta Corrente", "Data Histórico Valor Saldo", "01/04/2026 PIX RECEBIDO 150,00 C"]);
+const ninetyNine = (month: string, gross: string, detailedGross = gross) => [
+  ...lines([
+    "9 9 T e c n o lo gia   9 9 T e c n o lo gia",
+    "CNPJ: 18 .033.552/0001-61   CPF: 000.000.000-00",
+    month + " 2026",
+    "Demonstrativo de ganhos   Demonstrativo de ganhos",
+    "Agradecemos por escolher a 99, PESSOA",
+    "TESTE!",
+    "Resumo f inanceiro   Resumo f inanceiro",
+    "Ganhos brutos   R$ " + gross,
+    "Taxas e deduções   -R$ 500,00",
+    "Ga nho s líquido s   Ga nho s líquido s",
+    "R$ 1.500,00   R$ 1.500,00",
+  ]),
+  ...lines([
+    "Entenda como seus ganhos com corridas foram calculados em " + month + " de 2026",
+    "Ganhos com corridas   R$ 850,00",
+    "T o t a l de ga nho s brut o s   T o t a l de ga nho s brut o s   R$ " + detailedGross + "   R$ " + detailedGross,
+  ]).map((line) => ({ ...line, pageNumber: 2 })),
+];
 
 describe("catálogo e seleção individual", () => {
   async function process(documentLines: ReturnType<typeof lines>, selected: Parameters<typeof resolveInstitution>[1] = "AUTO") {
     const file = { ...createStatementFileRecord(new File(["synthetic PDF"], "fixture.pdf")), selectedInstitution: selected };
-    vi.mocked(loadPdfFile).mockResolvedValue({ document: { numPages: 1, loadingTask: { destroy: vi.fn().mockResolvedValue(undefined) } } } as never);
-    vi.mocked(extractPdfText).mockResolvedValue({ items: [], lines: documentLines, info: { pageCount: 1, documentType: "TEXT", textCharacters: 500, textPages: [1], scannedPages: [] } });
+    const textPages = [...new Set(documentLines.map((line) => line.pageNumber))];
+    vi.mocked(loadPdfFile).mockResolvedValue({ document: { numPages: textPages.length, loadingTask: { destroy: vi.fn().mockResolvedValue(undefined) } } } as never);
+    vi.mocked(extractPdfText).mockResolvedValue({ items: [], lines: documentLines, info: { pageCount: textPages.length, documentType: "TEXT", textCharacters: 500, textPages, scannedPages: [] } });
     return processStatementFile(file, () => {}, new AbortController().signal);
   }
   it("integra seleção manual e automática ao pipeline sem mudar conciliação ou totais Santander", async () => {
@@ -69,13 +91,42 @@ describe("catálogo e seleção individual", () => {
     expect(uber).toMatchObject({ selectedInstitution: "UBER", detectedInstitution: "UBER", parserId: "uber-income-v1", readingMethod: "PLATFORM", selectionBlocked: false });
     expect(uber.platformDocument?.grossIncome).not.toBeNull();
   });
+  it("lê a 99 por seleção manual e automática e calcula a média dos quatro brutos mais recentes", async () => {
+    const january = await process(ninetyNine("Janeiro", "1.000,00"), "99");
+    const february = await process(ninetyNine("Fevereiro", "2.000,00", "2.0 00 ,0 0"));
+    const march = await process(ninetyNine("Março", "3.000,00"));
+    const april = await process(ninetyNine("Abril", "4.000,00"));
+    const may = await process(ninetyNine("Maio", "5.000,00"));
+    expect(january).toMatchObject({ detectedInstitution: "99", readingMethod: "PLATFORM", selectionBlocked: false, status: "COMPLETED", transactions: [] });
+    expect(february.platformDocument).toMatchObject({
+      holderName: "PESSOA TESTE", holderCpf: "00000000000", competence: "2026-02",
+      periodStart: "2026-02-01", periodEnd: "2026-02-28", grossIncome: 2000, netIncome: 1500,
+      grossIncomeEvidence: [
+        { label: "Total de ganhos brutos", value: 2000, pageNumber: 2 },
+        { label: "Ganhos brutos", value: 2000, pageNumber: 1 },
+      ],
+    });
+    const documents = [april, january, february, may, march].map((file) => file.platformDocument!);
+    const result = calculatePlatformIncomeResult(documents);
+    expect(result).toMatchObject({ status: "COMPLETE", consideredGrossIncome: 3500, canSendToSimulation: true });
+    expect(result?.selectedDocuments.map((doc) => doc.competence)).toEqual(["2026-05", "2026-04", "2026-03", "2026-02"]);
+    expect(calculatePlatformIncomeResult(documents.slice(0, 3))?.canSendToSimulation).toBe(false);
+  });
+  it("encaminha para revisão o demonstrativo da 99 com totais divergentes ou ausentes", async () => {
+    const divergent = await process(ninetyNine("Abril", "4.000,00", "4.001,00"));
+    expect(divergent).toMatchObject({ detectedInstitution: "99", status: "REVIEW_REQUIRED" });
+    expect(calculatePlatformIncomeResult([divergent.platformDocument!])?.status).toBe("VALUE_DIVERGENCE");
+    const missing = await process(ninetyNine("Abril", "", ""));
+    expect(missing.platformDocument).toMatchObject({ grossIncome: null, isValidForIncomeCalculation: false });
+    expect(resolveInstitution(generic("99"), "99").selectionBlocked).toBe(true);
+  });
   it("centraliza todas as opções solicitadas e as capacidades reais, sem parsers inventados", () => {
     expect(new Set(INSTITUTION_CATALOG.map((entry) => entry.id)).size).toBe(INSTITUTION_CATALOG.length);
     expect(INSTITUTION_CATALOG).toHaveLength(21);
     INSTITUTION_CATALOG.filter((entry) => entry.capability === "SPECIFIC_BANK").forEach((entry) => expect(getStatementParser(entry.parserId!)).toBeDefined());
     expect(getInstitution("UBER")?.parserId).toBe("uber-income-v1");
     expect(getInstitution("ITAU_POUPANCA")?.capability).toBe("GENERIC_BANK");
-    expect(getInstitution("99")?.capability).toBe("UNSUPPORTED");
+    expect(getInstitution("99")).toMatchObject({ capability: "SPECIFIC_PLATFORM", parserId: "99-income-v1" });
     expect(INSTITUTION_CATALOG.map((entry) => entry.label)).toEqual(INSTITUTION_CATALOG.map((entry) => entry.label).sort((a, b) => a.localeCompare(b, "pt-BR")));
     expect(searchInstitutions("ITAU").map((entry) => entry.id)).toEqual(["ITAU", "ITAU_POUPANCA"]);
     expect(searchInstitutions("SHPP").map((entry) => entry.id)).toEqual(["SHOPEE_PAY"]);
@@ -131,7 +182,7 @@ describe("catálogo e seleção individual", () => {
     expect(resolveInstitution(santander(), "UBER").selectionBlocked).toBe(true);
     expect(resolveInstitution(UBER_MONTHLY_FIXTURES[0], "SANTANDER").selectionBlocked).toBe(true);
   });
-  it.each(["INSS", "99", "LALAMOVE", "RAPPI"] as const)("não extrai resultados de %s ainda não suportado", (id) => {
+  it.each(["INSS", "LALAMOVE", "RAPPI"] as const)("não extrai resultados de %s ainda não suportado", (id) => {
     const doc = id === "INSS" ? lines(["INSS", "Extrato de pagamento de benefício", "Banco do Brasil", "Valor do benefício 1.000,00"]) : lines([id, "Resumo de ganhos", "Comprovante de repasse", "Total 1.000,00"]);
     expect(resolveInstitution(doc, id)).toMatchObject({ detectedInstitution: id, readingMethod: "UNSUPPORTED", selectionBlocked: true, parserId: null });
     expect(resolveInstitution(doc).selectionBlocked).toBe(true);

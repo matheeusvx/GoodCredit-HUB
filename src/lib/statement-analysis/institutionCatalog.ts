@@ -41,7 +41,7 @@ export const INSTITUTION_CATALOG: readonly StatementInstitution[] = [
   entry("NUBANK", "Nubank", ["nubank", "nu pagamentos", "nu financeira"], "BANK", "SPECIFIC_BANK", "NUBANK", "nubank"),
   entry("OTHER", "Outra instituição bancária", [], "BANK", "GENERIC_BANK"),
   entry("SANTANDER", "Santander", ["santander"], "BANK", "SPECIFIC_BANK", "SANTANDER", "santander"),
-  entry("99", "99", ["99", "99app", "99 tecnologia"], "PLATFORM", "UNSUPPORTED", "OTHER", null, "99"),
+  entry("99", "99", ["99", "99app", "99 tecnologia"], "PLATFORM", "SPECIFIC_PLATFORM", "OTHER", "99-income-v1", "99"),
   entry("INSS", "INSS", ["inss", "instituto nacional do seguro social"], "PLATFORM", "UNSUPPORTED"),
   entry("LALAMOVE", "Lalamove", ["lalamove"], "PLATFORM", "UNSUPPORTED", "OTHER", null, "LALAMOVE"),
   entry("RAPPI", "Rappi", ["rappi"], "PLATFORM", "UNSUPPORTED", "OTHER", null, "RAPPI"),

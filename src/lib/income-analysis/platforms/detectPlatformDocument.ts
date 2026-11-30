@@ -26,10 +26,15 @@ const PLATFORM_DETECTION_RULES: PlatformDetectionRule[] = [
   },
   {
     provider: "99",
-    brandSignals: [/\b99(?:app| tecnologia)?\b/],
+    brandSignals: [
+      /\b9\s*9\s*t\s*e\s*c\s*n\s*o\s*l\s*o\s*g\s*i\s*a\b/,
+      /agradecemos por escolher a 99\s*,/,
+    ],
     officialSignals: [
-      { pattern: /comprovante de repasse/, label: "Comprovante de repasse" },
-      { pattern: /resumo de ganhos/, label: "Resumo de ganhos" },
+      { pattern: /demonstrativo de ganhos/, label: "Demonstrativo de ganhos" },
+      { pattern: /resumo f\s*inanceiro/, label: "Resumo financeiro" },
+      { pattern: /como seus ganhos com corridas foram calculados/, label: "Cálculo dos ganhos com corridas" },
+      { pattern: /18\s*\.?\s*033\s*\.?\s*552\s*\/\s*0001\s*-?\s*61/, label: "CNPJ institucional" },
     ],
   },
   {
