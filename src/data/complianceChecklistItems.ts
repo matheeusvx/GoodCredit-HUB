@@ -46,6 +46,12 @@ export const COMPLIANCE_CHECKLIST_ITEMS: ComplianceChecklistItemDefinition[] = [
     order: 17,
     label: "Holerite + Extrato: Valor confere",
     icon: "WalletCards"
+  },
+  {
+    id: "disqualifying-property-irpf",
+    order: 18,
+    label: "Verificar imóvel impeditivo no IRPF (para PMCMV e/ou uso do FGTS)",
+    icon: "FileSearch"
   }
 ];
 

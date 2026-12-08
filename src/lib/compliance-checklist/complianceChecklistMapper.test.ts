@@ -36,7 +36,7 @@ describe("complianceChecklistMapper", () => {
     });
   });
 
-  it("reconstrói sempre os 15 itens na ordem oficial", () => {
+  it("reconstrói os itens na ordem oficial e inicia novas verificações como pendentes", () => {
     const record = mapComplianceChecklistRecord({
       id: "00000000-0000-0000-0000-000000000001",
       client_name: "Cliente Teste",
@@ -66,10 +66,14 @@ describe("complianceChecklistMapper", () => {
       }
     ]);
 
-    expect(detail.state.items).toHaveLength(15);
     expect(detail.state.items.map((item) => item.itemId)).toEqual(
       COMPLIANCE_CHECKLIST_ITEMS.map((item) => item.id)
     );
+    expect(detail.state.items.at(-1)).toMatchObject({
+      itemId: "disqualifying-property-irpf",
+      status: "PENDING",
+      observation: ""
+    });
     expect(detail.state.items[1]).toMatchObject({
       status: "HAS_ISSUE",
       observation: "Revisar"

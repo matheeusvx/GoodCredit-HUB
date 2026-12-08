@@ -1,5 +1,6 @@
 import { Copy, X } from "lucide-react";
 import { useState } from "react";
+import { COMPLIANCE_CHECKLIST_ITEMS } from "../../data/complianceChecklistItems";
 import type { ComplianceChecklistDuplicateOptions } from "../../types/complianceChecklist";
 
 interface Props {
@@ -55,7 +56,7 @@ export function ComplianceChecklistDuplicateDialog({
                 Copiar somente a identificação
               </strong>
               <span className="mt-1 block text-xs leading-5 text-slate-500">
-                Os 15 itens serão criados como Pendente, sem observações.
+                Os {COMPLIANCE_CHECKLIST_ITEMS.length} itens serão criados como Pendente, sem observações.
               </span>
             </span>
           </label>
