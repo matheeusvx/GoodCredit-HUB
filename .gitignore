@@ -17,3 +17,6 @@ local-platform-documents/
 .env.local
 .env.*.local
 !.env.example
+# Vínculos privados de usuários da operação Rauzee
+/scripts/cadastrar-equipe-rauzee.sql
+/scripts/configurar-etapas-rauzee.sql
