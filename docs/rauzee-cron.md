@@ -1,6 +1,6 @@
 # Operação da sincronização da Rauzee
 
-Em 14/12/2026 o backend REST foi publicado na Vercel por CLI sobre a base de produção 8b0f8a8. O código local do front-end em andamento ficou fora do envio. A versão publicada foi dpl_BHBj6N6t7kz73x6vrpf3apgDkpFY. A rota de teste do Supabase retornou HTTP 200, 300 registros, zero IDs, situações desconhecidas e zero telefones. A simulação deixou zero processos gravados e nenhum ticket pendente.
+Antes da atualização da API em 14/12/2026 o backend REST foi publicado na Vercel por CLI sobre a base de produção 8b0f8a8. O código local do front-end em andamento ficou fora do envio. A versão publicada foi dpl_BHBj6N6t7kz73x6vrpf3apgDkpFY. A rota de teste do Supabase retornou HTTP 200, 300 registros, zero IDs, situações desconhecidas e zero telefones. A simulação deixou zero processos gravados e nenhum ticket pendente.
 
 ## Publicações pelo GitHub
 
@@ -15,7 +15,7 @@ Validar que o GET sem sessão em /api/rauzee/esteira responde 401 em JSON. Se vo
 
 ## Agendamento
 
-A [migração 005](../supabase/migrations/202612140005_rauzee_cron.sql) usa pg_cron e pg_net no Supabase. O job goodcredit-rauzee-5min foi criado com expressão `*/5 * * * *` e active=false. A variável RAUZEE_LOANS_ENABLED também está em false na Vercel. Essas duas proteções são independentes.
+A [migração 005](../supabase/migrations/202612140005_rauzee_cron.sql) usa pg_cron e pg_net no Supabase. O job goodcredit-rauzee-5min foi criado com expressão `*/5 * * * *` e active=false. A importação requer RAUZEE_LOANS_ENABLED=true na Vercel. Essas duas proteções são independentes.
 
 Cada disparo gera um ticket aleatório por 90 segundos, guarda apenas seu hash na tabela restrita e envia o ticket por HTTPS para POST /api/rauzee/sync. A função consome o hash uma só vez. O cron não precisa receber nenhuma chave fixa da Vercel. O segredo RAUZEE_SYNC_SECRET continua disponível para chamadas manuais pelo servidor. Não copiar tokens em consultas SQL, relatórios ou logs.
 

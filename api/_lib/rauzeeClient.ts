@@ -8,6 +8,7 @@ function id(v: unknown) {
 }
 type Client = { name?: string; phone?: string; mobilephone?: string; pivot?: { primary?: boolean } };
 type Row = {
+  is_paused?: boolean;
   phone?: string;
   lifecycle?: string;
   id?: unknown; title?: string; created_at?: string; updated_at?: string;
@@ -18,22 +19,37 @@ type Row = {
   counts?: {pendencies?: number};
 };
 
+function loanState(r: Row) {
+  if (r.lifecycle === "COMPLETED" || r.lifecycle === "CANCELED") return r.lifecycle;
+  if (r.lifecycle === "PAUSED") return "PAUSED";
+  if (r.lifecycle !== "ACTIVE" || (r.is_paused !== undefined && typeof r.is_paused !== "boolean"))
+    throw new Error("Situação do processo ausente ou inválida");
+  return r.is_paused ? "PAUSED" : "ACTIVE";
+}
+
+function titular(r:Row) {
+  const primary = r.clients?.filter(c => c.pivot?.primary === true) ?? [];
+  return primary.length === 1 ? primary[0] : r.clients?.length === 1 ? r.clients[0] : null;
+}
+
+function loanPhone(r:Row) {
+  const client = titular(r);
+  return str(client?.mobilephone) ?? str(client?.phone) ?? str(r.phone);
+}
+
 export function normalize(type: Source, r: Row) {
   const lead = type === "lead";
   const source_id = id(r.id);
-  if (!lead && !["ACTIVE","COMPLETED","CANCELED","PAUSED"].includes(r.lifecycle ?? ""))
-    throw new Error("Situação do processo ausente ou inválida");
-  const primary = r.clients?.filter(c => c.pivot?.primary) ?? [];
-  const clients = primary.length === 1 ? primary : r.clients;
-  const titular = clients?.length === 1 ? clients[0] : null;
+  const client = titular(r);
+  const clients = client ? [client] : r.clients;
   const step = lead ? r.kanban_step : null;
   const person = lead ? r.person : null;
   return {
-    source_id, lifecycle:lead ? null : r.lifecycle,
+    source_id, lifecycle:lead ? null : loanState(r),
     client_name:lead ? str(person?.name) ?? str(r.title) :
       clients?.map(c => str(c.name)).filter(Boolean).join(" / ") || null,
     phone:lead ? str(person?.mobilephone) ?? str(person?.phone)
-      : str(titular?.mobilephone) ?? str(titular?.phone) ?? str(r.phone),
+      : loanPhone(r),
     person_id:person?.id == null ? null : id(person.id),
     step_id:(lead ? step?.id : r.office_step_id)?.toString() ?? null,
     step_name:str(lead ? step?.name : r.formatted_step),
@@ -88,15 +104,12 @@ export async function inspectLoans(token: string, request = fetch) {
   let total = 0, comNome = 0, comData = 0, comBancario = 0, semIdValido = 0, comTelefone = 0;
   for await (const {row} of portfolioRows("loan",token,request)) {
     total++;
-    const state: unknown = row.lifecycle;
-    if (state === "ACTIVE" || state === "COMPLETED" || state === "CANCELED" || state === "PAUSED")
-      situacoes[state]++;
-    else situacoes.desconhecida++;
+    try { situacoes[loanState(row)]++; } catch { situacoes.desconhecida++; }
     try { ids.add(id(row.id)); } catch { semIdValido++; }
     if (row.clients?.some((c: Client) => str(c.name))) comNome++;
     if (Number.isFinite(Date.parse(row.updated_at))) comData++;
     if (str(row.simulation?.banker?.name)) comBancario++;
-    if (str(row.phone)||row.clients?.some((c: Client)=>str(c.mobilephone)??str(c.phone))) comTelefone++;
+    if (loanPhone(row)) comTelefone++;
     const step = str(row.formatted_step) ?? "Sem etapa";
     steps.set(step,(steps.get(step) ?? 0)+1);
   }
