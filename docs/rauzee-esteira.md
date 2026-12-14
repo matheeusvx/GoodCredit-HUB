@@ -126,6 +126,15 @@ kind | Campos além dos IDs, version e note opcional
 schedule, reschedule | next_date obrigatório, no formato AAAA-MM-DD, a partir de hoje. Enviar next_action e contact_target se quiser mantê-los.
 attempt, contact | next_date obrigatório, com data ou null para encerrar o lembrete. channel opcional. Com nova data, pode incluir next_action e contact_target.
 cancel | Nenhum. Remove o lembrete atual.
+transfer | owner_user_id obrigatório. Informar o UUID de um membro ou null para restaurar a distribuição da etapa.
+
+### Trocar responsável no Hub
+
+Aplique a migração 006 e preencha display_name em rauzee_members para os destinatários. GET /api/rauzee/esteira devolve directory (UUID para nome) na lista e no detalhe. Mostrar a ação com can_edit na lista ou canEdit no detalhe. Supervisores podem transferir qualquer processo ativo. Cada atendente pode transferir os seus, inclusive os compartilhados. A permissão view_all sozinha permite apenas consultar.
+
+POST /api/rauzee/retornos com kind transfer devolve somente {replayed: boolean} em HTTP 200. Recarregar a fila e fechar o detalhe porque o remetente pode perder acesso. Em conflito 409, recarregar antes de pedir nova confirmação. Em 404, fechar e atualizar a fila. A transferência substitui todos os responsáveis por um integrante. O histórico registra actor_user_id, payload.previous_owners, payload.owner_user_ids, payload.note e a data preservada. A ação não escreve na Rauzee.
+
+manual_owner_id preenchido indica atribuição individual. A sincronização na mesma etapa preserva a escolha, inclusive após pausa. Mudar de etapa, concluir ou cancelar remove a exceção. Restaurar com null exige uma atribuição manual vigente e uma etapa configurada. No Jurídico isso recupera a dupla.
 
 ### Transferência por etapa
 
