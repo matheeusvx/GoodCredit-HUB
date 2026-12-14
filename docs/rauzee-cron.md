@@ -9,7 +9,8 @@ O deploy de produção acompanha a branch main. Ao revisar futuras publicações
 - api/_lib/config.ts, api/_lib/rauzee.ts e api/_lib/rauzeeClient.ts
 - api/rauzee/esteira.ts, api/rauzee/retornos.ts e api/rauzee/sync.ts
 - vercel.json e os testes api/_lib/rauzee.test.ts e api/_lib/rauzeeCron.test.ts
-- Manter no histórico as migrações Supabase 001 a 003 e 005 de 14/12/2026, já executadas no projeto. A 004 é exclusiva da alternativa OAuth. Não reaplicar as migrações iniciais.
+- As seis migrações de 202612140001 a 202612140006 já estão aplicadas e registradas em produção. A 004 criou a tabela opcional de OAuth. A integração usa REST.
+- Para novas alterações, publicar uma nova migration pelo fluxo do GitHub. Se uma versão já foi aplicada pelo SQL Editor, conferir o esquema e reconciliar o histórico antes do push. Reexecutar os scripts iniciais pode causar o erro 42P07 ou alterar a distribuição da carteira.
 
 Validar que o GET sem sessão em /api/rauzee/esteira responde 401 em JSON. Se voltar HTML, conferir a presença das funções no build. A demonstração local e o Vite isolado não acionam esse backend de produção.
 

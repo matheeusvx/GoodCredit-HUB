@@ -1,4 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isPasswordSetupLink } from "../auth/authNavigation";
+
+export const passwordSetupRequested =
+  typeof window !== "undefined" && isPasswordSetupLink(window.location.hash);
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();

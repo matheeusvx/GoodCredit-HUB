@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:esteira-demo": "vite --mode esteira-demo",
+    "dev:esteira-real": "vite --config dev/esteira-real.config.mjs",
     "build": "tsc -b && tsc -p tsconfig.api.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",

@@ -9,6 +9,14 @@ export function isPublicAuthPath(pathname: string): boolean {
   return PUBLIC_AUTH_PATHS.has(pathname);
 }
 
+// Supabase consumes the URL fragment while initializing the session.
+export function isPasswordSetupLink(hash: string): boolean {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const type = params.get("type");
+  return (type === "invite" || type === "recovery") &&
+    Boolean(params.get("access_token") && params.get("refresh_token"));
+}
+
 export function sanitizeInternalDestination(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
 

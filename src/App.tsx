@@ -14,6 +14,7 @@ import { InputCard } from "./components/InputCard";
 import { ManualContributionModal } from "./components/ManualContributionModal";
 import { Sidebar, HubView } from "./components/Sidebar";
 import { ChecklistPage } from "./components/checklist/ChecklistPage";
+import { EsteiraPage } from "./components/esteira/EsteiraPage";
 import { HomePage } from "./components/home/HomePage";
 import { SimulationPage } from "./components/simulation/SimulationPage";
 import { FgtsPage } from "./components/fgts/FgtsPage";
@@ -574,6 +575,13 @@ function AuthenticatedHub() {
             </button>
             <button
               type="button"
+              onClick={() => navigateTo("esteira")}
+              className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold ${activeView === "esteira" ? "bg-goodgreen-600 text-white" : "bg-slate-100 text-slate-600"}`}
+            >
+              Esteira
+            </button>
+            <button
+              type="button"
               onClick={() => navigateTo("amortization")}
               className={`rounded-lg px-3 py-2 text-sm font-bold ${activeView === "amortization" ? "bg-goodgreen-600 text-white" : "bg-slate-100 text-slate-600"}`}
             >
@@ -648,6 +656,8 @@ function AuthenticatedHub() {
         <div key={activeView} className="view-enter">
         {activeView === "home" ? (
           <HomePage onNavigate={navigateTo} />
+        ) : activeView === "esteira" ? (
+          <EsteiraPage />
         ) : activeView === "checklist" ? (
           <ChecklistPage />
         ) : activeView === "compliance-checklist" ? (

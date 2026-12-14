@@ -2,11 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   buildLoginPath,
   getReturnPath,
+  isPasswordSetupLink,
   isPublicAuthPath,
   sanitizeInternalDestination
 } from "./authNavigation";
 
 describe("navegação de autenticação", () => {
+  it("identifica convites e recuperações com sessão antes de limpar a URL", () => {
+    const fragment = "#access_token=demo&refresh_token=demo";
+    expect(isPasswordSetupLink(fragment + "&type=invite")).toBe(true);
+    expect(isPasswordSetupLink(fragment + "&type=recovery")).toBe(true);
+    expect(isPasswordSetupLink(fragment + "&type=signup")).toBe(false);
+    expect(isPasswordSetupLink("#type=invite")).toBe(false);
+    expect(isPasswordSetupLink("#error=access_denied")).toBe(false);
+  });
   it("mantém públicas somente as rotas de autenticação", () => {
     expect(isPublicAuthPath("/login")).toBe(true);
     expect(isPublicAuthPath("/forgot-password")).toBe(true);

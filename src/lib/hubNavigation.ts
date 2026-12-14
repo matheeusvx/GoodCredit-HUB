@@ -2,6 +2,7 @@ import type { HubView } from "../components/Sidebar";
 
 export const HUB_VIEW_PATHS: Record<HubView, string> = {
   home: "/",
+  esteira: "/esteira",
   amortization: "/amortizacao",
   simulation: "/simulacao-financiamento",
   "pro-soluto": "/pro-soluto",

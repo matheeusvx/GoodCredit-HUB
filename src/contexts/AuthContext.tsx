@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getReturnPath } from "../auth/authNavigation";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { isSupabaseConfigured, passwordSetupRequested, supabase } from "../lib/supabase";
 
 interface AuthContextValue {
   user: User | null;
@@ -44,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       setSession(data.session);
+      if (data.session && passwordSetupRequested) setPasswordRecovery(true);
       setLoading(false);
     });
 
@@ -87,7 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const requestPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return "Supabase não configurado.";
     const returnTo = getReturnPath(window.location.search);
-    const redirectTo = `${window.location.origin}/reset-password?returnTo=${encodeURIComponent(returnTo)}`;
+    const redirectTo = `${window.location.origin}/reset-password` +
+      (returnTo === "/" ? "" : `?returnTo=${encodeURIComponent(returnTo)}`);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo
     });

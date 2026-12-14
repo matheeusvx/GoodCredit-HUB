@@ -4,6 +4,7 @@ import { resolveHubView } from "./hubNavigation";
 describe("rotas internas do GoodCredit Hub", () => {
   it.each([
     ["/", "home"],
+    ["/esteira", "esteira"],
     ["/amortizacao", "amortization"],
     ["/simulacao-financiamento", "simulation"],
     ["/pro-soluto", "pro-soluto"],

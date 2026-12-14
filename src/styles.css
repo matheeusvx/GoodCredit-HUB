@@ -26,11 +26,13 @@
   h2,
   h3 {
     font-family: theme("fontFamily.display");
-    letter-spacing: -0.015em;
+    letter-spacing: -0.005em;
+    /* Plus Jakarta Sans has a narrow space: without this, words in headings look glued together. */
+    word-spacing: 0.08em;
   }
 
   h1 {
-    letter-spacing: -0.025em;
+    letter-spacing: -0.012em;
   }
 
   ::selection {

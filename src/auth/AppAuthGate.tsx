@@ -62,8 +62,8 @@ export function AppAuthGate({ children }: { children: ReactNode }) {
     return <LoginPage />;
   }
 
+  if (passwordRecovery) return <LoginPage />;
   if (isPublicRoute) {
-    if (passwordRecovery) return <LoginPage />;
     return <AppSessionLoading message="Abrindo o GoodCredit Hub..." />;
   }
 
