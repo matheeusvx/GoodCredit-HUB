@@ -1,16 +1,18 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
-import { buildMonthlyBuckets, buildStatusBuckets, buildWeekdayBuckets, type ProductivitySource } from "../../../lib/home/productivity";
+import { readActivity } from "../../../lib/home/activity";
+import { buildDailyActions, buildStatusBuckets, buildWeekdayBuckets, dayKey, type ProductivitySource } from "../../../lib/home/productivity";
 import { getProductivitySource } from "../../../services/homeDashboardService";
 import { selectCrmGreeting } from "../crm/crmDashboardUtils";
-import { MonthlyBoxesChart } from "./MonthlyBoxesChart";
+import type { HubView } from "../../Sidebar";
+import { EsteiraClientsCard } from "./EsteiraClientsCard";
 import { StatusRingChart } from "./StatusRingChart";
 import { WeekdayColumnsChart } from "./WeekdayColumnsChart";
 
 const WEEK_WINDOW_DAYS = 90;
 
-export function HomeDashboard() {
+export function HomeDashboard({ onNavigate }: { onNavigate: (view: HubView) => void }) {
   const { user } = useAuth();
   const [greeting] = useState(selectCrmGreeting);
   const [source, setSource] = useState<ProductivitySource | null>(null);
@@ -37,12 +39,13 @@ export function HomeDashboard() {
   const charts = useMemo(() => {
     if (!source) return null;
     const now = new Date();
+    const daily = buildDailyActions(source, readActivity(user?.id), WEEK_WINDOW_DAYS, now);
     return {
-      months: buildMonthlyBuckets(source, 12, now),
       statuses: buildStatusBuckets(source),
-      days: buildWeekdayBuckets(source, WEEK_WINDOW_DAYS, now)
+      days: buildWeekdayBuckets(daily),
+      today: daily.get(dayKey(now)) ?? 0
     };
-  }, [source]);
+  }, [source, user?.id]);
 
   return (
     <section className="flex flex-col gap-5" aria-labelledby="crm-dashboard-title">
@@ -53,34 +56,29 @@ export function HomeDashboard() {
         <p className="mt-1 text-sm text-slate-500">{greeting}</p>
       </header>
 
+      <div className="stagger grid gap-5 xl:grid-cols-2">
       {error && !charts ? (
-        <div className="surface flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="surface flex xl:col-span-2 flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-ink-soft">{error}</p>
           <button type="button" className="btn-muted" onClick={() => void load()}>
             <RefreshCw className="h-4 w-4" /> Tentar novamente
           </button>
         </div>
       ) : loading && !charts ? (
-        <DashboardSkeleton />
+        <>
+          <div className="surface h-[270px] animate-pulse xl:col-span-2" aria-label="Carregando painel" aria-busy="true" />
+          <div className="surface h-[400px] animate-pulse" />
+        </>
       ) : charts ? (
-        <div className="stagger grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="xl:col-span-2">
-            <MonthlyBoxesChart months={charts.months} />
+        <>
+          <div className="min-w-0 xl:col-span-2">
+            <WeekdayColumnsChart days={charts.days} windowDays={WEEK_WINDOW_DAYS} todayCount={charts.today} />
           </div>
           <StatusRingChart buckets={charts.statuses} />
-          <WeekdayColumnsChart days={charts.days} windowDays={WEEK_WINDOW_DAYS} />
-        </div>
+        </>
       ) : null}
+        <EsteiraClientsCard onNavigate={onNavigate} />
+      </div>
     </section>
-  );
-}
-
-function DashboardSkeleton() {
-  return (
-    <div className="grid gap-5 xl:grid-cols-2" aria-label="Carregando painel" aria-busy="true">
-      <div className="surface h-[340px] animate-pulse xl:col-span-2" />
-      <div className="surface h-[440px] animate-pulse" />
-      <div className="surface h-[440px] animate-pulse" />
-    </div>
   );
 }

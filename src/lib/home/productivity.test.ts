@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthlyBuckets, buildStatusBuckets, buildWeekdayBuckets, percentChange, type ProductivitySource } from "./productivity";
+import { buildDailyActions, buildStatusBuckets, buildWeekdayBuckets, type ProductivitySource } from "./productivity";
 
 const now = new Date(2026, 10, 24, 15, 0, 0); // 24/11/2026, terça
 
@@ -16,22 +16,6 @@ const source: ProductivitySource = {
   transactions: [{ createdAt: "2026-11-17T14:00:00Z" }]
 };
 
-describe("buildMonthlyBuckets", () => {
-  it("counts checklists and registros in each of the last months, oldest first", () => {
-    const months = buildMonthlyBuckets(source, 3, now);
-    expect(months.map((m) => m.month)).toEqual(["2026-09-01", "2026-10-01", "2026-11-01"]);
-    expect(months[2]).toMatchObject({ checklists: 1, registros: 1, total: 2 });
-    expect(months[1]).toMatchObject({ checklists: 1, registros: 0, total: 1 });
-    expect(months[0]).toMatchObject({ registros: 1, total: 1 });
-  });
-
-  it("crosses the year boundary", () => {
-    const months = buildMonthlyBuckets(source, 12, new Date(2026, 0, 15));
-    expect(months[0].month).toBe("2025-02-01");
-    expect(months[11].month).toBe("2026-01-01");
-  });
-});
-
 describe("buildStatusBuckets", () => {
   it("leaves archived work out and puts finalized registros in Concluídos", () => {
     const buckets = Object.fromEntries(buildStatusBuckets(source).map((b) => [b.key, b.value]));
@@ -41,7 +25,7 @@ describe("buildStatusBuckets", () => {
 
 describe("buildWeekdayBuckets", () => {
   it("counts every action on its weekday within the window, Monday first", () => {
-    const days = buildWeekdayBuckets(source, 90, now);
+    const days = buildWeekdayBuckets(buildDailyActions(source, {}, 90, now));
     expect(days.map((d) => d.label)).toEqual(["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]);
     // 17/11 (terça): registro + lançamento; 03/11 (terça): checklist criado
     expect(days[1].value).toBe(3);
@@ -50,11 +34,13 @@ describe("buildWeekdayBuckets", () => {
     // 10/10 (sábado): criado e salvo no mesmo dia conta uma vez
     expect(days[5].value).toBe(1);
   });
-});
 
-describe("percentChange", () => {
-  it("is null without a previous value to compare", () => {
-    expect(percentChange(4, 0)).toBeNull();
-    expect(percentChange(3, 2)).toBe(50);
+  it("uses the clicks of a day without adding the records saved on it", () => {
+    const daily = buildDailyActions(source, { "2026-11-17": 40, "2026-11-03": 0, "2026-11-23": 12, "2026-01-05": 99 }, 90, now);
+    expect(daily.get("2026-11-17")).toBe(40);
+    expect(daily.get("2026-11-03")).toBe(1);
+    expect(daily.get("2026-11-23")).toBe(12);
+    expect(daily.has("2026-01-05")).toBe(false);
+    expect(buildWeekdayBuckets(daily).slice(0, 2).map((d) => d.value)).toEqual([12, 41]);
   });
 });

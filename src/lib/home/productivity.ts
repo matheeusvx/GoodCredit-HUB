@@ -26,14 +26,6 @@ export interface ProductivitySource {
   transactions: ProductivityTransaction[];
 }
 
-export interface MonthBucket {
-  /** First day of the month, "2026-11-01". */
-  month: string;
-  checklists: number;
-  registros: number;
-  total: number;
-}
-
 export type StatusKey = "COMPLETED" | "IN_PROGRESS" | "AWAITING_PAYMENT" | "HAS_ISSUES";
 
 export interface StatusBucket {
@@ -75,31 +67,6 @@ function localDate(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function monthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
-/** The last `count` months up to `now`, oldest first, with what was opened in each. */
-export function buildMonthlyBuckets(source: ProductivitySource, count: number, now = new Date()): MonthBucket[] {
-  const months: MonthBucket[] = [];
-  for (let offset = count - 1; offset >= 0; offset--) {
-    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-    months.push({ month: monthKey(date), checklists: 0, registros: 0, total: 0 });
-  }
-  const index = new Map(months.map((bucket, i) => [bucket.month, i]));
-  const add = (value: string, field: "checklists" | "registros") => {
-    const date = localDate(value);
-    if (!date) return;
-    const i = index.get(monthKey(date));
-    if (i === undefined) return;
-    months[i][field] += 1;
-    months[i].total += 1;
-  };
-  source.checklists.forEach((item) => add(item.createdAt, "checklists"));
-  source.registros.forEach((item) => add(item.openedAt || item.createdAt, "registros"));
-  return months;
-}
-
 const REGISTRO_BUCKET: Record<RegistrationFinancialStatus, StatusKey> = {
   AWAITING_PAYMENT: "AWAITING_PAYMENT",
   PARTIAL_PAYMENT: "AWAITING_PAYMENT",
@@ -130,18 +97,23 @@ export function buildStatusBuckets(source: ProductivitySource): StatusBucket[] {
   return (Object.keys(STATUS_LABELS) as StatusKey[]).map((key) => ({ key, label: STATUS_LABELS[key], value: counts[key] }));
 }
 
+/** "2026-12-14" in the local calendar, the key of a day in the action counts. */
+export function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 /**
- * Activity by weekday over the last `days` days: each checklist created or saved, each registro opened
- * and each lançamento recorded counts once on its day.
+ * Actions per day over the last `days` days. A day is worth whichever is larger: the clicks and fields
+ * counted in this browser, or the records saved that day (other devices, and days before counting began).
+ * They are never summed, because saving a record is itself a click.
  */
-export function buildWeekdayBuckets(source: ProductivitySource, days = 90, now = new Date()): WeekdayBucket[] {
-  const buckets: WeekdayBucket[] = WEEKDAYS.map(([label, long], day) => ({ day, label, long, value: 0 }));
-  const since = new Date(now);
-  since.setDate(since.getDate() - days);
+export function buildDailyActions(source: ProductivitySource, clicks: Record<string, number>, days = 90, now = new Date()): Map<string, number> {
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+  const inWindow = (date: Date | null): date is Date => Boolean(date && date >= since && date <= now);
+  const daily = new Map<string, number>();
   const add = (value: string | null | undefined) => {
     const date = value ? localDate(value) : null;
-    if (!date || date < since || date > now) return;
-    buckets[(date.getDay() + 6) % 7].value += 1;
+    if (inWindow(date)) daily.set(dayKey(date), (daily.get(dayKey(date)) ?? 0) + 1);
   };
   for (const item of source.checklists) {
     add(item.createdAt);
@@ -149,10 +121,16 @@ export function buildWeekdayBuckets(source: ProductivitySource, days = 90, now =
   }
   source.registros.forEach((item) => add(item.createdAt));
   source.transactions.forEach((item) => add(item.createdAt));
-  return buckets;
+  for (const [day, count] of Object.entries(clicks)) {
+    const date = new Date(`${day}T00:00:00`);
+    if (inWindow(date)) daily.set(day, Math.max(daily.get(day) ?? 0, count));
+  }
+  return daily;
 }
 
-export function percentChange(current: number, previous: number | undefined): number | null {
-  if (previous === undefined || previous <= 0) return null;
-  return ((current - previous) / previous) * 100;
+/** The daily actions added up by weekday, Monday first. */
+export function buildWeekdayBuckets(daily: Map<string, number>): WeekdayBucket[] {
+  const buckets: WeekdayBucket[] = WEEKDAYS.map(([label, long], day) => ({ day, label, long, value: 0 }));
+  for (const [day, count] of daily) buckets[(new Date(`${day}T12:00:00`).getDay() + 6) % 7].value += count;
+  return buckets;
 }

@@ -21,10 +21,10 @@ const PLOT_HEIGHT = 196;
 const VALUE_GAP = 6;
 const MAX_BAR = PLOT_HEIGHT - 22;
 const MIN_BAR = 10; // an empty day still shows its foot
-const BAR_MAX_WIDTH = 40;
+const BAR_MAX_WIDTH = 56;
 const COLUMN_GAP = 8;
 
-export function WeekdayColumnsChart({ days, windowDays }: { days: WeekdayBucket[]; windowDays: number }) {
+export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: WeekdayBucket[]; windowDays: number; todayCount: number }) {
   const ids = useId().replace(/[^\w-]/g, "");
   const n = days.length;
   const values = days.map((d) => d.value);
@@ -52,11 +52,12 @@ export function WeekdayColumnsChart({ days, windowDays }: { days: WeekdayBucket[
   };
 
   return (
-    <section className="surface flex flex-col p-5 sm:p-6" aria-labelledby="home-week-title">
+    <section className="surface flex flex-col gap-6 p-5 sm:p-6 lg:flex-row lg:gap-10" aria-labelledby="home-week-title" data-activity-ignore>
+      <div className="lg:w-60 lg:shrink-0">
       <h2 id="home-week-title" className="text-base font-bold text-ink">
         Ritmo da semana
       </h2>
-      <p className="mt-0.5 text-[13px] text-ink-muted">Ações registradas nos últimos {windowDays} dias</p>
+      <p className="mt-0.5 text-[13px] text-ink-muted">Suas ações no Hub nos últimos {windowDays} dias</p>
 
       <div className="mt-5">
         <p key={isTallest ? "top" : "day"} className="animate-fade text-[13px] text-ink-muted">
@@ -73,7 +74,15 @@ export function WeekdayColumnsChart({ days, windowDays }: { days: WeekdayBucket[
         </p>
       </div>
 
-      <div className="mt-auto pt-6">
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <p className="text-[13px] text-ink-muted">Hoje</p>
+        <p className="mt-0.5 text-sm text-ink-muted">
+          <span className="text-xl font-semibold text-ink"><Roll value={String(todayCount)} /></span> {todayCount === 1 ? "ação" : "ações"}
+        </p>
+      </div>
+      </div>
+
+      <div className="min-w-0 flex-1 lg:mt-auto">
         <div
           role="group"
           aria-label="Ações por dia da semana"

@@ -26,6 +26,7 @@ import { UsageGuidePage } from "./components/usage-guide/UsageGuidePage";
 import { ComplianceChecklistPage } from "./pages/ComplianceChecklistPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { useAuth } from "./contexts/AuthContext";
+import { trackActivity } from "./lib/home/activity";
 import {
   calcMonthlyRate,
   formatInputCurrencyBR,
@@ -155,6 +156,9 @@ function AuthenticatedHub() {
     const path = HUB_VIEW_PATHS[view];
     if (window.location.pathname !== path) window.history.pushState({ view }, "", path);
   }
+
+  const userId = user?.id;
+  useEffect(() => (userId ? trackActivity(userId) : undefined), [userId]);
 
   useEffect(() => {
     const handlePopState = () =>

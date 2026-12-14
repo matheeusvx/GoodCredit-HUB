@@ -13,6 +13,7 @@ import { countActiveFilters, DEFAULT_FILTERS, stepDisplayName } from "../../lib/
 import { formatInstant, todayInSaoPaulo } from "../../lib/esteira/dates";
 import { changeMessage } from "../../lib/esteira/feedback";
 import { AUTO_REFRESH_CHECK_MS, shouldAutoRefresh } from "../../lib/esteira/autoRefresh";
+import { clearEsteiraLaunch, peekEsteiraLaunch } from "../../lib/esteira/launch";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { PageHeader } from "../ui/PageHeader";
 import {
@@ -70,7 +71,7 @@ function syncDescription(data: EsteiraListResponse | null): string {
 }
 
 export function EsteiraWorkspace({ client, currentUserId, onSessionExpired, reloadSignal = 0, banner, demoTools }: EsteiraWorkspaceProps) {
-  const [filters, setFilters] = useState<EsteiraFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<EsteiraFilters>(() => ({ ...DEFAULT_FILTERS, ...peekEsteiraLaunch()?.filters }));
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [cursors, setCursors] = useState<number[]>([0]);
@@ -79,7 +80,11 @@ export function EsteiraWorkspace({ client, currentUserId, onSessionExpired, relo
   const [error, setError] = useState<EsteiraApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [portfolioTotal, setPortfolioTotal] = useState<number | null>(null);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(() => {
+    const item = peekEsteiraLaunch()?.item;
+    return item ? { item, mode: null, trigger: null } : null;
+  });
+  useEffect(clearEsteiraLaunch, []);
   const [toast, setToast] = useState<{ id: number; text: string; tone: "ok" | "warn" } | null>(null);
   const [mobileFilters, setMobileFilters] = useState(false);
   const [view, setViewState] = useState<EsteiraView>(() => loadView());
@@ -110,7 +115,10 @@ export function EsteiraWorkspace({ client, currentUserId, onSessionExpired, relo
     setCursors([0]);
   }, [debouncedSearch]);
 
+  const seenSignal = useRef(reloadSignal);
   useEffect(() => {
+    if (seenSignal.current === reloadSignal) return;
+    seenSignal.current = reloadSignal;
     setSelection(null);
     setCursors([0]);
     setPortfolioTotal(null);

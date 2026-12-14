@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { buildLoginPath, replaceAppPath } from "../../auth/authNavigation";
 import { useAuth } from "../../contexts/AuthContext";
-import { createHttpEsteiraClient } from "../../lib/esteira/client";
-import { supabase } from "../../lib/supabase";
+import { useEsteiraClient } from "../../hooks/useEsteiraClient";
 import { EsteiraWorkspace } from "./EsteiraWorkspace";
 import { ListSkeleton } from "./WorkItemList";
 
@@ -24,18 +23,8 @@ export function EsteiraPage() {
 }
 
 function LiveEsteira() {
-  const { session, user, signOut } = useAuth();
-  const sessionRef = useRef(session);
-  sessionRef.current = session;
-
-  const client = useMemo(() => createHttpEsteiraClient({
-    getAccessToken: () => sessionRef.current?.access_token ?? null,
-    refreshAccessToken: async () => {
-      if (!supabase) return null;
-      const { data } = await supabase.auth.refreshSession();
-      return data.session?.access_token ?? null;
-    }
-  }), []);
+  const { user, signOut } = useAuth();
+  const client = useEsteiraClient();
 
   const handleSessionExpired = useCallback(async () => {
     await signOut();
