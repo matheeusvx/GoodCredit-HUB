@@ -1,3 +1,4 @@
+/// <reference path="../globals.d.ts" />
 export const DEFAULT_CRM_METRICS_START_AT = "2026-08-01T03:00:00Z";
 export const REQUIRED_BLESS_EXCLUDED_USER_ID = "74c069d0-2286-427b-a3a0-dbf89e228984";
 
