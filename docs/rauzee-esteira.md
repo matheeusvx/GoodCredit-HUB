@@ -6,11 +6,11 @@ Backend local e orientações para o front-end • 14/12/2026 • [Documentaçã
 
 A GoodCredit trabalha exclusivamente com processos. Uma linha por financiamento, mesmo quando há mais de um por cliente. A fila diária aceita apenas ACTIVE. COMPLETED, CANCELED e PAUSED ficam fora das contagens e de novos retornos, preservando o histórico. Finalização é uma etapa e pode conter processos ativos.
 
-Em 14/12/2026, a API REST trouxe 300 registros sem ID ou situação. O conector confirmou 11 concluídos, 7 cancelados e nenhum pausado. Descontando os encerrados por etapa, a referência é Prospecção 107, Crédito 53, Engenharia 34, FGTS 5, Jurídico 37 e Finalização 46. São 282 ativos. Não fixar esses números no sistema. Não cruzar registros por nome, CPF, posição ou data. O responsável é definido pelo ID da etapa.
+Em 14/12/2026 a listagem REST atualizada trouxe 300 IDs distintos, 282 ativos, 11 concluídos, 7 cancelados e nenhum pausado. As quantidades variam. Associar por ID do processo e atribuir por ID da etapa.
 
 A Rauzee fornece o cadastro e a etapa. O Hub controla o próximo contato, o responsável e o histórico de tentativas. Assim, uma edição de cadastro ou um reagendamento preserva a data da última conversa. Na primeira versão, as leituras externas usam GET. Agendar um retorno cria um lembrete interno, sem enviar mensagem ao cliente.
 
-## Teste direto do MCP em 14/12/2026
+## Histórico anterior à atualização REST • Teste direto do MCP em 14/12/2026
 
 O Hub recebeu HTTP 200 em GET /api/integration/banker/loans com RAUZEE_API_TOKEN. A primeira página trouxe 30 de 300 processos, sem id e lifecycle. A chamada initialize por POST em [MCP banker](https://api.rauzee.com/mcp/banker) com a mesma credencial recebeu HTTP 401. O conector autorizado no chat tem sessão própria.
 
@@ -18,7 +18,7 @@ Os [metadados do recurso](https://api.rauzee.com/.well-known/oauth-protected-res
 
 No conector disponível, list_loans aceita até 50 registros e não expõe cursor ou página. Consultas ACTIVE por etapa atingiram o teto em Prospecção e Crédito. A união dos IDs das quatro consultas de status de simulação (APROVADO, CONDICIONADO, REPROVADO, WAITING) retornou apenas 3 e 21 IDs distintos respectivamente. Os totais ativos de referência eram 107 e 53. O filtro por status da simulação não cobre a carteira. Não inferir encerramento por ausência na consulta.
 
-Para liberar a integração, validar uma fonte enumerável de IDs estáveis e situações, inclusive de processos encerrados. Confirmar updated_at e office_step_id no mesmo registro ou em detalhe acessível pelo ID. Preferir a inclusão de id e lifecycle na listagem REST já paginada. Manter RAUZEE_LOANS_ENABLED=false até a reconciliação completa.
+A Rauzee confirmou que o MCP não oferece paginação para a carteira. Usar a API REST no Hub.
 
 ### Validação pelo conector já autorizado
 
@@ -57,7 +57,7 @@ Rota GET | Uso | Limite do contrato publicado
 `/loans/{loan}/comments` | Contexto sob demanda | A descrição dos processos menciona respostas em thread, mas o esquema de comments indica strings. Validar estrutura e datas.
 `/loans/{loan}/pendencies` | Pendências do registro, sem paginação | O esquema de pendencies indica strings. Confirmar status, datas e IDs antes de filtrar por vencimento.
 
-**Bloqueio para processos.** Confirmar com a Rauzee a disponibilização de id e lifecycle na listagem banker. Não deduzir a situação por simulation.status, etapa ou etiquetas. Validar a correspondência do id com o detalhe antes de ativar.
+**Processos via REST.** Usar id e lifecycle da listagem. ACTIVE com is_paused verdadeiro vira PAUSED. Para o titular, usar mobilephone ou phone. A API aceita filter[lifecycle] e filter[updated_at] (dd/mm/aaaa,dd/mm/aaaa). A carga inclui todas as páginas e situações porque a fila verifica ausências na última carga. Uma leitura incremental exigiria outra regra de reconciliação.
 
 **Alternativa de escrita futura.** POST nas rotas de pendências aceita `description` obrigatório e campos opcionais como `due_date` (data), `days`, `assigned_to`, `internal`, `notify_broker` e `status` (OPEN, RESOLVED ou UNRESOLVED). Há PATCH em `/{pendency}/status` após a coleção. Validar visibilidade, notificações e prevenção de duplicidade antes de espelhar lembretes. O conector Rauzee da GoodCredit oferece agenda, mas a especificação REST consultada não publica rota equivalente. Não presumir que os filtros do conector funcionem no REST.
 

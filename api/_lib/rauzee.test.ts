@@ -8,6 +8,22 @@ const url = "https://api.rauzee.com/api/integration/banker/leads";
 const page = (id:number,next:string|null) => Response.json({data:[{id}],links:{next},meta:{total:2}});
 const uuid="00000000-0000-4000-8000-000000000000";
 describe("Rauzee",()=>{
+  it("distingue pausa de encerramento e usa o mesmo telefone na simulação e na carga",async()=>{
+    const data=[
+      {id:1,lifecycle:"ACTIVE",is_paused:true,clients:[{mobilephone:"123",phone:"456",pivot:{primary:true}}]},
+      {id:2,lifecycle:"ACTIVE",is_paused:false,clients:[{phone:"999"},{}]},
+      {id:3,lifecycle:"COMPLETED",is_paused:true,clients:[]},
+      {id:4,lifecycle:"CANCELED",is_paused:false,clients:[]}
+    ];
+    const get=async()=>Response.json({data,meta:{total:4},links:{next:null}});
+    expect(await inspectLoans("demo",get)).toMatchObject({comTelefone:1,
+      situacoes:{ACTIVE:1,PAUSED:1,COMPLETED:1,CANCELED:1,desconhecida:0}});
+    const rows=await readPortfolio("loan","demo",get);
+    expect(rows.map(r=>r.lifecycle)).toEqual(["PAUSED","ACTIVE","COMPLETED","CANCELED"]);
+    expect(rows[0].phone).toBe("123");
+    expect(rows[1].phone).toBeNull();
+    expect(()=>normalize("loan",{id:5,lifecycle:"ACTIVE",is_paused:"false" as unknown as boolean})).toThrow("Situação");
+  });
   it("usa o telefone do titular e nunca o de outro comprador",()=>{
     const record={id:7,lifecycle:"ACTIVE",clients:[
       {phone:"111"},{phone:"222",pivot:{primary:true}}
