@@ -24,6 +24,9 @@ export function validEvent(e: Fields) {
     if (!validDate(e.next_date) && !(["contact","attempt"].includes(e.kind) && e.next_date === null)) return false;
     allowed.push("next_date","channel");
     if (e.next_date) allowed.push("contact_target","next_action");
+  } else if (e.kind === "transfer") {
+    if (e.owner_user_id !== null && !validId(e.owner_user_id)) return false;
+    allowed.push("owner_user_id");
   } else if (e.kind !== "cancel") return false;
   return Object.keys(e).every(k => allowed.includes(k)) &&
     ["note","channel","contact_target","next_action"].every(k => e[k] === undefined ||
@@ -63,9 +66,16 @@ export function endpoint(method: "GET" | "POST") {
       if (!user) return sendJson(res,401,{error:"Sessão inválida."});
       const {data,error} = method === "GET"
         ? await db.rpc("rauzee_queue",{p_user:user.id,p_query:query})
-        : await db.rpc("rauzee_event",{p_user:user.id,p_event:req.body});
+        : await db.rpc(req.body?.kind === "transfer" ? "rauzee_transfer" : "rauzee_event",
+            {p_user:user.id,p_event:req.body});
       if (error || !data) throw new Error();
       const {status,...result} = data;
+      if (method === "GET" && status === 200) {
+        const members = await db.from("rauzee_members").select("user_id,display_name");
+        if (members.error) throw members.error;
+        result.directory = Object.fromEntries(members.data.filter(m => m.display_name?.trim())
+          .map(m => [m.user_id,m.display_name]));
+      }
       const errors: Record<number,string> = {
         403:"Acesso restrito.",404:"Registro indisponível.",409:"Conflito de edição. Atualize o registro.",
         422:"Verifique a data, a ação e o responsável."

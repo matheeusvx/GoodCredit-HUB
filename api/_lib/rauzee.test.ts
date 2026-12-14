@@ -72,6 +72,14 @@ describe("Rauzee",()=>{
     expect(row.phone).toBe("123");
     expect(JSON.stringify(row)).not.toContain("privado");
   });
+  it("aceita transferência ou restauração explícita sem alterar o atendimento",()=>{
+    const e={event_id:uuid,work_item_id:uuid,kind:"transfer",version:1};
+    expect(validEvent({...e,owner_user_id:uuid,note:"Cobertura"})).toBe(true);
+    expect(validEvent({...e,owner_user_id:null})).toBe(true);
+    expect(validEvent(e)).toBe(false);
+    for (const extra of [{actor_user_id:uuid},{owner_user_id:""},{next_date:null},{step_id:"11159"}])
+      expect(validEvent({...e,owner_user_id:uuid,...extra})).toBe(false);
+  });
   it("requer conclusão explícita, impede identidade forjada e data impossível",()=>{
     const e={event_id:uuid,work_item_id:uuid,kind:"attempt",version:0};
     expect(validEvent(e)).toBe(false);
