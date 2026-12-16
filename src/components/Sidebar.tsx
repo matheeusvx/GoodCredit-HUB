@@ -1,13 +1,14 @@
-import { BadgeDollarSign, BarChart3, BookOpen, CheckSquare, CircleHelp, FileClock, Home, Landmark, ListTodo, Lock, LogOut, PiggyBank, ShieldCheck, WalletCards } from "lucide-react";
+import { BadgeDollarSign, BarChart3, BookOpen, CheckSquare, CircleHelp, FileClock, Home, Landmark, ListTodo, Lock, LogOut, PiggyBank, ShieldCheck, WalletCards, Workflow } from "lucide-react";
 import { Fragment, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { replaceAppPath } from "../auth/authNavigation";
 import { useAuth } from "../contexts/AuthContext";
 
-export type HubView = "home" | "esteira" | "amortization" | "simulation" | "pro-soluto" | "registration" | "checklist" | "compliance-checklist" | "fgts" | "income-analysis" | "usage-guide" | "faq";
+export type HubView = "home" | "esteira" | "fluxograma" | "amortization" | "simulation" | "pro-soluto" | "registration" | "checklist" | "compliance-checklist" | "fgts" | "income-analysis" | "usage-guide" | "faq";
 
 export const SIDEBAR_MODULES = [
   { label: "Início", icon: Home, enabled: true, view: "home" as const },
   { label: "Esteira de Atendimento", icon: ListTodo, enabled: true, view: "esteira" as const },
+  { label: "Fluxograma", icon: Workflow, enabled: true, view: "fluxograma" as const },
   { label: "Planilha de Amortização", icon: BarChart3, enabled: true, view: "amortization" as const },
   { label: "Simulação de Financiamento", icon: WalletCards, enabled: true, view: "simulation" as const },
   { label: "Cálculo de Pró-Soluto", icon: BadgeDollarSign, enabled: true, view: "pro-soluto" as const },

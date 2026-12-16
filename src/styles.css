@@ -368,3 +368,163 @@
     }
   }
 }
+
+/* ---------- Fluxograma ----------
+   Canvas pontilhado, dobra do post-it, realce temporário de busca e passagem animada da rota.
+   Sem pulsação contínua; com movimento reduzido as animações terminam de imediato (regra acima). */
+@layer components {
+  .flx-canvas {
+    background-color: #f3f5f4;
+    background-image: radial-gradient(rgba(12, 26, 38, 0.14) 1px, transparent 1.3px);
+    touch-action: none;
+  }
+
+  .flx-note-fold {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 12px;
+    height: 12px;
+    border-bottom-left-radius: 3px;
+    background: linear-gradient(225deg, #f3f5f4 50%, #b2dcc3 50%);
+  }
+
+  .flx-flash {
+    animation: flx-flash 1100ms ease-out 2;
+  }
+
+  .flx-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: flx-draw 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes flx-flash {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(31, 124, 78, 0);
+    }
+    35% {
+      box-shadow: 0 0 0 9px rgba(31, 124, 78, 0.26);
+    }
+  }
+
+  @keyframes flx-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Entrada do mapa: só os blocos visíveis, uma vez, com opacidade e transformação. */
+  .flx-enter {
+    animation: flx-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Trajeto escolhido: origem realçada, linha até o post-it, seta até a chegada. */
+  .flx-trail {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation:
+      flx-draw 420ms cubic-bezier(0.45, 0, 0.25, 1) forwards,
+      flx-trail-fade 360ms ease-out 900ms forwards;
+  }
+
+  .flx-depart {
+    animation: flx-depart 320ms ease-out;
+  }
+
+  .flx-pass {
+    animation: flx-pass 300ms ease-out 170ms;
+  }
+
+  .flx-arrive {
+    animation: flx-arrive 420ms cubic-bezier(0.22, 1, 0.36, 1) 380ms backwards;
+  }
+
+  /* Camadas pequenas: dica ⓘ, menu de links e notas. Painel desliza da direita. */
+  .flx-pop {
+    animation: flx-pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: top center;
+  }
+
+  .flx-panel-in {
+    animation: flx-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .flx-fade-in {
+    animation: flx-fade-in 180ms ease-out;
+  }
+
+  /* Movimento reduzido: nada desliza, pulsa ou desenha; a seleção muda direto. */
+  @media (prefers-reduced-motion: reduce) {
+    .flx-enter,
+    .flx-depart,
+    .flx-pass,
+    .flx-arrive,
+    .flx-pop,
+    .flx-panel-in,
+    .flx-fade-in {
+      animation: none !important;
+    }
+
+    .flx-trail {
+      display: none;
+    }
+  }
+
+  @keyframes flx-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+  }
+
+  @keyframes flx-trail-fade {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes flx-depart {
+    40% {
+      box-shadow: 0 0 0 6px rgba(31, 124, 78, 0.22);
+    }
+  }
+
+  @keyframes flx-pass {
+    50% {
+      transform: scale(1.05);
+    }
+  }
+
+  @keyframes flx-arrive {
+    from {
+      transform: scale(0.97);
+      box-shadow: 0 0 0 0 rgba(31, 124, 78, 0);
+    }
+    55% {
+      transform: scale(1.015);
+      box-shadow: 0 0 0 8px rgba(31, 124, 78, 0.24);
+    }
+  }
+
+  @keyframes flx-pop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  @keyframes flx-panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+
+  @keyframes flx-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

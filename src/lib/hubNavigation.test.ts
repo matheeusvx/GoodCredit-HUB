@@ -5,6 +5,7 @@ describe("rotas internas do GoodCredit Hub", () => {
   it.each([
     ["/", "home"],
     ["/esteira", "esteira"],
+    ["/fluxograma", "fluxograma"],
     ["/amortizacao", "amortization"],
     ["/simulacao-financiamento", "simulation"],
     ["/pro-soluto", "pro-soluto"],
