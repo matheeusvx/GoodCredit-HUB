@@ -10,7 +10,9 @@ import {
   NoteAlreadyExistsError,
   clampNoteHeight,
   clampNoteWidth,
+  compactTextStyle,
   isNoteColor,
+  sanitizeTextStyle,
   NotesUnavailableError,
   sanitizeDraft,
   type NoteDraft,
@@ -19,7 +21,8 @@ import {
 } from "../components/fluxograma/fluxogramaNotes";
 
 const TABLE = "fluxograma_notes";
-const COLUMNS = "id, body, node_id, pos_x, pos_y, collapsed, width, height, color, transparent, version, created_at, updated_at";
+const LEGACY_COLUMNS = "id, body, node_id, pos_x, pos_y, collapsed, width, height, color, transparent, version, created_at, updated_at";
+const COLUMNS = `${LEGACY_COLUMNS}, style`;
 
 export interface FluxogramaNoteRow {
   id: string;
@@ -32,6 +35,8 @@ export interface FluxogramaNoteRow {
   height: number | null;
   color: string | null;
   transparent: boolean | null;
+  /** Ausente enquanto a migração 202612160002 não foi aplicada. */
+  style?: unknown;
   version: number;
   created_at: string;
   updated_at: string;
@@ -49,15 +54,16 @@ export function mapNoteRow(row: FluxogramaNoteRow): NoteRecord {
     height: clampNoteHeight(row.height ?? undefined),
     color: isNoteColor(row.color) ? row.color : DEFAULT_NOTE_STYLE.color,
     transparent: Boolean(row.transparent),
+    style: sanitizeTextStyle(row.style),
     version: row.version,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
 }
 
-function toColumns(draft: NoteDraft) {
+function toColumns(draft: NoteDraft, withStyle: boolean) {
   const clean = sanitizeDraft(draft);
-  return {
+  const base = {
     body: clean.text,
     node_id: clean.nodeId,
     pos_x: clean.x,
@@ -68,6 +74,13 @@ function toColumns(draft: NoteDraft) {
     color: clean.color,
     transparent: clean.transparent
   };
+  return withStyle ? { ...base, style: compactTextStyle(clean.style) } : base;
+}
+
+/** A coluna `style` ainda não existe: segue com as colunas anteriores e desliga a escrita. */
+export function isMissingStyleColumn(error: Pick<PostgrestError, "code" | "message">): boolean {
+  const message = error.message ?? "";
+  return (error.code === "42703" || error.code === "PGRST204") && /\bstyle\b/.test(message);
 }
 
 /** Tabela ausente (migração não aplicada) vira indisponibilidade, sem bloquear o mapa. */
@@ -84,42 +97,54 @@ function fail(error: PostgrestError): never {
 }
 
 export function createSupabaseNotesBackend(client: SupabaseClient, userId: string): NotesBackend {
+  let withStyle = true;
+  const columns = () => (withStyle ? COLUMNS : LEGACY_COLUMNS);
+
+  /** Executa com a coluna de estilo; se o banco ainda não a tiver, repete sem ela uma única vez. */
+  async function run<T>(query: () => PromiseLike<{ data: T; error: PostgrestError | null }>): Promise<T> {
+    let { data, error } = await query();
+    if (error && withStyle && isMissingStyleColumn(error)) {
+      withStyle = false;
+      ({ data, error } = await query());
+    }
+    if (error) fail(error);
+    return data;
+  }
+
   return {
+    supportsStyle: () => withStyle,
     async list() {
-      const { data, error } = await client
-        .from(TABLE)
-        .select(COLUMNS)
-        .eq("user_id", userId)
-        .order("updated_at", { ascending: false })
-        .limit(500);
-      if (error) fail(error);
-      return (data as FluxogramaNoteRow[]).map(mapNoteRow);
+      const data = await run(() =>
+        client.from(TABLE).select(columns()).eq("user_id", userId).order("updated_at", { ascending: false }).limit(500)
+      );
+      return (data as unknown as FluxogramaNoteRow[]).map(mapNoteRow);
     },
     async create(id, draft) {
-      const { data, error } = await client
-        .from(TABLE)
-        .insert({ id, user_id: userId, ...toColumns(draft) })
-        .select(COLUMNS)
-        .single();
-      if (error) fail(error);
-      return mapNoteRow(data as FluxogramaNoteRow);
+      const data = await run(() =>
+        client
+          .from(TABLE)
+          .insert({ id, user_id: userId, ...toColumns(draft, withStyle) })
+          .select(columns())
+          .single()
+      );
+      return mapNoteRow(data as unknown as FluxogramaNoteRow);
     },
     async update(id, expectedVersion, draft) {
-      const { data, error } = await client
-        .from(TABLE)
-        .update(toColumns(draft))
-        .eq("id", id)
-        .eq("user_id", userId)
-        .eq("version", expectedVersion)
-        .select(COLUMNS)
-        .maybeSingle();
-      if (error) fail(error);
-      return data ? mapNoteRow(data as FluxogramaNoteRow) : null;
+      const data = await run(() =>
+        client
+          .from(TABLE)
+          .update(toColumns(draft, withStyle))
+          .eq("id", id)
+          .eq("user_id", userId)
+          .eq("version", expectedVersion)
+          .select(columns())
+          .maybeSingle()
+      );
+      return data ? mapNoteRow(data as unknown as FluxogramaNoteRow) : null;
     },
     async get(id) {
-      const { data, error } = await client.from(TABLE).select(COLUMNS).eq("id", id).eq("user_id", userId).maybeSingle();
-      if (error) fail(error);
-      return data ? mapNoteRow(data as FluxogramaNoteRow) : null;
+      const data = await run(() => client.from(TABLE).select(columns()).eq("id", id).eq("user_id", userId).maybeSingle());
+      return data ? mapNoteRow(data as unknown as FluxogramaNoteRow) : null;
     },
     async remove(id) {
       const { error } = await client.from(TABLE).delete().eq("id", id).eq("user_id", userId);

@@ -412,11 +412,11 @@ export function UsefulLinksMenu({ bank }: { bank: BankId }) {
         aria-controls={open ? id : undefined}
         aria-label="Links úteis"
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-300 ${
+        className={`flx-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition-[color,background-color,border-color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-300 ${
           open ? "border-goodgreen-400 bg-goodgreen-50 text-goodgreen-800" : "border-slate-200 bg-white text-ink-soft hover:border-goodgreen-300 hover:text-goodgreen-800"
         }`}
       >
-        <Link2 className="h-4 w-4" aria-hidden="true" />
+        <Link2 className={`h-4 w-4 ${open ? "flx-icon-link" : ""}`} aria-hidden="true" />
         <span className="hidden sm:inline">Links úteis</span>
       </button>
       {open &&
@@ -426,7 +426,7 @@ export function UsefulLinksMenu({ bank }: { bank: BankId }) {
             id={id}
             role="dialog"
             aria-label="Links úteis"
-            className="flx-pop z-[70] flex max-h-[min(70vh,560px)] flex-col rounded-2xl border border-slate-200 bg-white shadow-lift"
+            className="flx-popover z-[70] flex max-h-[min(70vh,560px)] flex-col rounded-2xl border border-slate-200 bg-white shadow-lift"
             style={style}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
@@ -444,11 +444,11 @@ export function UsefulLinksMenu({ bank }: { bank: BankId }) {
               </button>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
-              {LINK_TOPICS.map((topic) => {
+              {LINK_TOPICS.map((topic, index) => {
                 const items = links.filter((link) => link.topic === topic.id);
                 if (!items.length) return null;
                 return (
-                  <section key={topic.id}>
+                  <section key={topic.id} className="flx-rise" style={{ "--flx-i": index } as CSSProperties}>
                     <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">{topic.title}</h3>
                     <ul className="space-y-2">
                       {items.map((link) => (

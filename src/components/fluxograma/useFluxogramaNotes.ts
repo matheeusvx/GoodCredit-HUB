@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NotesStore, type NotesBackend, type NotesSnapshot } from "./fluxogramaNotes";
 
-const EMPTY: NotesSnapshot = { availability: "signed-out", notes: [] };
+const EMPTY: NotesSnapshot = { availability: "signed-out", styleAvailable: true, notes: [] };
 const noopSubscribe = () => () => undefined;
 
 export function notesDraftKey(userId: string): string {

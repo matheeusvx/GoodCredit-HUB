@@ -32,6 +32,101 @@ export interface NoteStyle {
 
 export const DEFAULT_NOTE_STYLE: NoteStyle = { width: NOTE_WIDTH, height: null, color: "verde", transparent: false };
 
+/* ---------- Escrita ---------- */
+
+export const NOTE_FONTS = ["manuscrita", "inter"] as const;
+export type NoteFont = (typeof NOTE_FONTS)[number];
+export const NOTE_ALIGNS = ["left", "center", "right"] as const;
+export type NoteAlign = (typeof NOTE_ALIGNS)[number];
+export const NOTE_MIN_FONT_SIZE = 14;
+export const NOTE_MAX_FONT_SIZE = 40;
+
+/**
+ * Estilo da nota inteira, gravado em `style` (jsonb) com chaves fixas. Cores só em "#rrggbb".
+ * Nunca CSS, URL ou HTML: a interface monta o estilo a partir destes valores.
+ */
+export interface NoteTextStyle {
+  /** Cor livre do papel. Nula: usa a cor da paleta (`color`). */
+  paper: string | null;
+  /** Cor da escrita. Nula: tom escuro padrão do papel. */
+  ink: string | null;
+  font: NoteFont;
+  size: number;
+  bold: boolean;
+  italic: boolean;
+  align: NoteAlign;
+}
+
+export const DEFAULT_TEXT_STYLE: NoteTextStyle = {
+  paper: null,
+  ink: null,
+  font: "manuscrita",
+  size: 23,
+  bold: false,
+  italic: false,
+  align: "center"
+};
+
+/** Nota nova: papel amarelo suave, quase quadrado. Notas antigas mantêm cor, tamanho e transparência. */
+export const NEW_NOTE_DEFAULTS: NoteStyle & { style: NoteTextStyle } = {
+  width: 220,
+  height: null,
+  color: "amarelo",
+  transparent: false,
+  style: DEFAULT_TEXT_STYLE
+};
+
+const HEX = /^#[0-9a-f]{6}$/;
+
+export function sanitizeHex(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const lower = value.trim().toLowerCase();
+  return HEX.test(lower) ? lower : null;
+}
+
+export function sanitizeTextStyle(value: unknown): NoteTextStyle {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const size = typeof raw.size === "number" && Number.isFinite(raw.size) ? Math.round(raw.size) : DEFAULT_TEXT_STYLE.size;
+  return {
+    paper: sanitizeHex(raw.paper),
+    ink: sanitizeHex(raw.ink),
+    font: (NOTE_FONTS as readonly unknown[]).includes(raw.font) ? (raw.font as NoteFont) : DEFAULT_TEXT_STYLE.font,
+    size: Math.min(NOTE_MAX_FONT_SIZE, Math.max(NOTE_MIN_FONT_SIZE, size)),
+    bold: raw.bold === true,
+    italic: raw.italic === true,
+    align: (NOTE_ALIGNS as readonly unknown[]).includes(raw.align) ? (raw.align as NoteAlign) : DEFAULT_TEXT_STYLE.align
+  };
+}
+
+/** Só as chaves diferentes do padrão, para o campo jsonb. Objeto vazio = aparência padrão. */
+export function compactTextStyle(style: NoteTextStyle): Partial<NoteTextStyle> {
+  const clean = sanitizeTextStyle(style);
+  const out: Partial<NoteTextStyle> = {};
+  (Object.keys(DEFAULT_TEXT_STYLE) as Array<keyof NoteTextStyle>).forEach((key) => {
+    if (clean[key] !== DEFAULT_TEXT_STYLE[key]) (out as Record<string, unknown>)[key] = clean[key];
+  });
+  return out;
+}
+
+export const textStylesEqual = (a: NoteTextStyle, b: NoteTextStyle) =>
+  (Object.keys(DEFAULT_TEXT_STYLE) as Array<keyof NoteTextStyle>).every((key) => a[key] === b[key]);
+
+/* ---------- Contraste ---------- */
+
+function luminance(hex: string): number {
+  const channel = (index: number) => {
+    const value = parseInt(hex.slice(index, index + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** Razão de contraste WCAG entre duas cores "#rrggbb". */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 export interface NoteRecord {
   id: string;
   text: string;
@@ -45,12 +140,13 @@ export interface NoteRecord {
   height: number | null;
   color: NoteColor;
   transparent: boolean;
+  style: NoteTextStyle;
   version: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export type NoteDraft = Pick<NoteRecord, "text" | "nodeId" | "x" | "y" | "collapsed"> & NoteStyle;
+export type NoteDraft = Pick<NoteRecord, "text" | "nodeId" | "x" | "y" | "collapsed" | "style"> & NoteStyle;
 
 export interface NotesBackend {
   list(): Promise<NoteRecord[]>;
@@ -59,6 +155,11 @@ export interface NotesBackend {
   update(id: string, expectedVersion: number, draft: NoteDraft): Promise<NoteRecord | null>;
   get(id: string): Promise<NoteRecord | null>;
   remove(id: string): Promise<void>;
+  /**
+   * Falso quando o banco ainda não tem a coluna `style` (migração pendente). A escrita e a cor
+   * livre ficam indisponíveis; o resto das notas segue funcionando.
+   */
+  supportsStyle?(): boolean;
 }
 
 /** A tabela ainda não existe no ambiente (migração pendente). */
@@ -115,7 +216,8 @@ export function sanitizeDraft(draft: Partial<NoteDraft> & Pick<NoteDraft, "text"
     width: clampNoteWidth(draft.width),
     height: clampNoteHeight(draft.height),
     color: isNoteColor(draft.color) ? draft.color : DEFAULT_NOTE_STYLE.color,
-    transparent: Boolean(draft.transparent)
+    transparent: Boolean(draft.transparent),
+    style: sanitizeTextStyle(draft.style)
   };
 }
 
@@ -223,6 +325,8 @@ export type NotesAvailability = "signed-out" | "loading" | "ready" | "unavailabl
 
 export interface NotesSnapshot {
   availability: NotesAvailability;
+  /** Falso enquanto o banco não aceita o estilo da escrita. */
+  styleAvailable: boolean;
   notes: NoteEntry[];
 }
 
@@ -252,7 +356,8 @@ const draftsEqual = (a: NoteDraft, b: NoteDraft) =>
   a.width === b.width &&
   a.height === b.height &&
   a.color === b.color &&
-  a.transparent === b.transparent;
+  a.transparent === b.transparent &&
+  textStylesEqual(a.style, b.style);
 
 const toDraft = (record: NoteRecord): NoteDraft => sanitizeDraft(record);
 
@@ -274,7 +379,7 @@ export class NotesStore {
     this.now = options.now ?? Date.now;
     this.newId = options.newId ?? (() => crypto.randomUUID());
     this.availability = backend ? "loading" : "signed-out";
-    this.snapshot = { availability: this.availability, notes: [] };
+    this.snapshot = { availability: this.availability, styleAvailable: true, notes: [] };
   }
 
   subscribe = (listener: () => void) => {
@@ -298,12 +403,16 @@ export class NotesStore {
         editedAt
       }))
       .sort((a, b) => b.editedAt.localeCompare(a.editedAt));
-    this.snapshot = { availability: this.availability, notes };
+    this.snapshot = { availability: this.availability, styleAvailable: this.styleAvailable, notes };
     this.listeners.forEach((listener) => listener());
   }
 
   private stamp() {
     return new Date(this.now()).toISOString();
+  }
+
+  get styleAvailable() {
+    return this.backend?.supportsStyle?.() ?? true;
   }
 
   get canWrite() {
@@ -374,7 +483,7 @@ export class NotesStore {
     const id = this.newId();
     this.entries.set(id, {
       id,
-      draft: sanitizeDraft({ text: "", nodeId: null, collapsed: false, ...DEFAULT_NOTE_STYLE, ...draft }),
+      draft: sanitizeDraft({ text: "", nodeId: null, collapsed: false, ...NEW_NOTE_DEFAULTS, ...draft }),
       server: null,
       status: "pending",
       editedAt: this.stamp(),
@@ -393,7 +502,9 @@ export class NotesStore {
   edit(id: string, patch: Partial<NoteDraft>, options: { immediate?: boolean } = {}) {
     const entry = this.entries.get(id);
     if (!entry || entry.status === "deleting" || this.disposed) return;
-    const next = sanitizeDraft({ ...entry.draft, ...patch });
+    // Sem a coluna de estilo no banco, a escrita não muda: nada de prévia que não será salva.
+    const allowed = this.styleAvailable ? patch : { ...patch, style: entry.draft.style };
+    const next = sanitizeDraft({ ...entry.draft, ...allowed });
     if (draftsEqual(next, entry.draft)) return;
     entry.draft = next;
     entry.rev += 1;

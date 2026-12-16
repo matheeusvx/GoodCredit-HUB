@@ -1,5 +1,5 @@
 import { Search, Link2, StickyNote, X } from "lucide-react";
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { searchFlow, type SearchResult } from "./fluxogramaSearch";
 import type { BankId } from "./fluxogramaTypes";
 
@@ -102,18 +102,18 @@ export const FluxogramaSearch = forwardRef<FluxogramaSearchHandle, { bank: BankI
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => (open ? close() : setOpen(true))}
-          className={`grid h-11 w-11 place-items-center rounded-xl border shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-400 focus-visible:ring-offset-2 ${
+          className={`flx-press grid h-11 w-11 place-items-center rounded-xl border shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-400 focus-visible:ring-offset-2 ${
             open ? "border-goodgreen-600 bg-goodgreen-700 text-white" : "border-slate-200 bg-white text-ink-soft hover:border-goodgreen-300 hover:text-goodgreen-800"
           }`}
         >
-          <Search className="h-5 w-5" aria-hidden="true" />
+          <Search className={`h-5 w-5 ${open ? "flx-icon-search" : ""}`} aria-hidden="true" />
         </button>
 
         {open && (
           <div
             role="dialog"
             aria-label="Pesquisar no fluxograma"
-            className="absolute right-0 top-[calc(100%+8px)] z-40 w-[min(440px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lift animate-fade"
+            className="absolute right-0 top-[calc(100%+8px)] z-40 w-[min(440px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lift flx-popover flx-popover--corner"
           >
             <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">
               <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -157,15 +157,16 @@ export const FluxogramaSearch = forwardRef<FluxogramaSearchHandle, { bank: BankI
               <div className="px-4 py-3">
                 <p className="text-xs font-medium text-ink-muted">Pesquise etapas, siglas, documentos, prazos e post-its. Exemplos:</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {SUGGESTIONS.map((suggestion) => (
+                  {SUGGESTIONS.map((suggestion, index) => (
                     <button
                       key={suggestion}
                       type="button"
+                      style={{ "--flx-i": index + 1 } as CSSProperties}
                       onClick={() => {
                         setQuery(suggestion);
                         inputRef.current?.focus();
                       }}
-                      className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ink-soft hover:bg-goodgreen-50 hover:text-goodgreen-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-300"
+                      className="flx-rise rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ink-soft hover:bg-goodgreen-50 hover:text-goodgreen-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-300"
                     >
                       {suggestion}
                     </button>
@@ -206,7 +207,8 @@ export const FluxogramaSearch = forwardRef<FluxogramaSearchHandle, { bank: BankI
                       onPointerDown={(event) => event.preventDefault()}
                       onClick={() => choose(result)}
                       onMouseMove={() => setActiveIndex(index)}
-                      className={`cursor-pointer rounded-xl px-3 py-2.5 ${index === activeIndex ? "bg-goodgreen-50 ring-1 ring-goodgreen-200" : ""}`}
+                      style={{ "--flx-i": Math.min(index, 8) } as CSSProperties}
+                      className={`flx-rise cursor-pointer rounded-xl px-3 py-2.5 transition-colors ${index === activeIndex ? "bg-goodgreen-50 ring-1 ring-goodgreen-200" : ""}`}
                     >
                       <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                         {result.type === "nota" && <StickyNote className="h-3 w-3 text-goodgreen-700" aria-hidden="true" />}

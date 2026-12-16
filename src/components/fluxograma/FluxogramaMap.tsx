@@ -272,29 +272,53 @@ export const FluxogramaMap = forwardRef<FluxogramaMapHandle, MapProps>(function 
     return () => element.removeEventListener("wheel", onWheel);
   }, [applyViewport, zoomAround]);
 
-  // Arrastar a área livre (e pinça em telas de toque).
+  // Arrastar o fundo ou os cartões sem confundir um gesto com um clique.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
   const pinch = useRef<{ distance: number; s: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    const reset = () => {
+      pointers.current.clear();
+      drag.current = null;
+      pinch.current = null;
+      setDragging(false);
+    };
+    window.addEventListener("blur", reset);
+    return () => window.removeEventListener("blur", reset);
+  }, []);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [data-map-overlay], [data-flx-note]")) return;
+    const target = event.target as Element;
+    if (target.closest("a, input, select, textarea, [contenteditable], [data-map-overlay], [data-flx-note]")) return;
+    const button = target.closest("button");
+    if (button && !button.matches("[data-flow-node], [data-flow-edge]")) return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
-    containerRef.current?.setPointerCapture(event.pointerId);
+    if (pointers.current.size >= 2) return;
+    event.preventDefault();
+    if (!button) event.currentTarget.focus({ preventScroll: true });
+    const textSelection = window.getSelection();
+    if (textSelection?.containsNode(event.currentTarget, true)) textSelection.removeAllRanges();
+    (button ?? event.currentTarget).setPointerCapture(event.pointerId);
+    suppressClick.current = pointers.current.size > 0;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), s: viewportRef.current.s };
+      pinch.current = { distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), s: viewportRef.current.s };
       drag.current = null;
       return;
     }
     drag.current = { x: event.clientX, y: event.clientY, vx: viewportRef.current.x, vy: viewportRef.current.y, moved: false };
-    setDragging(true);
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (!pointers.current.has(event.pointerId)) return;
+    if (event.pointerType === "mouse" && !(event.buttons & 1)) {
+      onPointerUp(event);
+      return;
+    }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pinch.current && pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
@@ -308,17 +332,23 @@ export const FluxogramaMap = forwardRef<FluxogramaMapHandle, MapProps>(function 
     if (!current) return;
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
-    if (Math.abs(dx) + Math.abs(dy) > 2) current.moved = true;
+    if (!current.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      current.moved = true;
+      suppressClick.current = true;
+      setDragging(true);
+    }
     applyViewport({ s: viewportRef.current.s, x: current.vx + dx, y: current.vy + dy }, false);
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    pointers.current.delete(event.pointerId);
-    if (pointers.current.size < 2) pinch.current = null;
-    if (pointers.current.size === 0) {
-      drag.current = null;
-      setDragging(false);
-    }
+    if (!pointers.current.delete(event.pointerId)) return;
+    pinch.current = null;
+    const [remaining] = pointers.current.values();
+    drag.current = remaining
+      ? { ...remaining, vx: viewportRef.current.x, vy: viewportRef.current.y, moved: false }
+      : null;
+    if (!remaining) setDragging(false);
   }
 
   // Teclado: setas deslocam, + e − aproximam, 0 ajusta à tela.
@@ -397,6 +427,13 @@ export const FluxogramaMap = forwardRef<FluxogramaMapHandle, MapProps>(function 
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={onPointerUp}
+      onClickCapture={(event) => {
+        if (suppressClick.current && event.detail > 0 && (event.target as Element).closest("[data-flow-node], [data-flow-edge]")) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onScroll={(event) => {
         // O foco em um item escondido rola a área "overflow-hidden"; o deslocamento é feito pela transformação.
         event.currentTarget.scrollLeft = 0;
@@ -408,7 +445,7 @@ export const FluxogramaMap = forwardRef<FluxogramaMapHandle, MapProps>(function 
       style={{ backgroundSize: `${gridSize}px ${gridSize}px`, backgroundPosition: `${viewport.x}px ${viewport.y}px` }}
     >
       <div
-        className="absolute left-0 top-0 origin-top-left will-change-transform"
+        className="absolute left-0 top-0 origin-top-left"
         style={{
           transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.s})`,
           transition: animating ? "transform 460ms cubic-bezier(0.22, 1, 0.36, 1)" : "none"

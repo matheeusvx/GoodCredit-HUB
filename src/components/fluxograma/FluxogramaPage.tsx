@@ -4,8 +4,8 @@ import type { HubView } from "../Sidebar";
 import { useAuth } from "../../contexts/AuthContext";
 import { supabase } from "../../lib/supabase";
 import { createSupabaseNotesBackend } from "../../services/fluxogramaNotesService";
-import { MapNotesLayer, NodeNotesSection, NotesListPanel, availabilityMessage, type NotesUi } from "./FlowNotes";
-import { NOTE_WIDTH, defaultLinkedOffset, noteWorldPosition, type NotesBackend } from "./fluxogramaNotes";
+import { MapNotesLayer, NodeNotesSection, NotesListPanel, availabilityMessage, useNoteInteraction, type NotesUi } from "./FlowNotes";
+import { NEW_NOTE_DEFAULTS, defaultLinkedOffset, noteWorldPosition, type NotesBackend } from "./fluxogramaNotes";
 import { useFluxogramaNotes } from "./useFluxogramaNotes";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { EdgeDetails, NodeDetails, type DetailsContext } from "./FlowDetails";
@@ -60,7 +60,8 @@ export function FluxogramaPage({
   const notesUser = notesSource !== undefined ? notesSource?.userId ?? null : userId;
   const [notesHidden, setNotesHidden] = useState(false);
   const [notesPanelOpen, setNotesPanelOpen] = useState(false);
-  const [noteFocus, setNoteFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [noteFocus, setNoteFocus] = useState<{ id: string; nonce: number; edit?: boolean } | null>(null);
+  const noteInteraction = useNoteInteraction();
   const [noteReturn, setNoteReturn] = useState<Viewport | null>(null);
   const flow = resolveFlow(state.bank);
   const snapshot = useMemo(() => replayJourney(state.journey), [state.journey]);
@@ -209,6 +210,7 @@ export function FluxogramaPage({
 
   const canWriteNotes = notes.snapshot.availability === "ready";
   const nodeTitle = useCallback((id: string) => flow.nodeById.get(id)?.title, [flow]);
+  const nodeCode = useCallback((id: string) => flow.nodeById.get(id)?.code, [flow]);
 
   function rememberViewport() {
     if (!noteReturn) setNoteReturn(mapRef.current?.getViewport() ?? null);
@@ -218,7 +220,10 @@ export function FluxogramaPage({
     const entry = notes.snapshot.notes.find((item) => item.id === id);
     const position = entry ? noteWorldPosition(entry.draft, cardRect) : null;
     if (!position) return;
-    mapRef.current?.focusRect({ x: position.x - 40, y: position.y - 40, w: NOTE_WIDTH + 80, h: 200 }, { minScale: 0.85 });
+    mapRef.current?.focusRect(
+      { x: position.x - 40, y: position.y - 60, w: entry!.draft.width + 80, h: (entry!.draft.height ?? entry!.draft.width) + 140 },
+      { minScale: 0.85 }
+    );
   }
 
   function createFreeNote() {
@@ -226,10 +231,13 @@ export function FluxogramaPage({
     const count = notes.snapshot.notes.length % 6;
     const center = isDesktop && mapRef.current ? mapRef.current.visibleCenter() : null;
     const base = center ?? { x: flowLayout.phases[0].rect.x + 60, y: flowLayout.phases[0].rect.y + 70 };
-    const id = notes.store.create({ x: base.x - NOTE_WIDTH / 2 + count * 18, y: base.y - 60 + count * 18 });
+    const id = notes.store.create({
+      x: base.x - NEW_NOTE_DEFAULTS.width / 2 + count * 18,
+      y: base.y - NEW_NOTE_DEFAULTS.width / 2 + count * 18
+    });
     if (!id) return;
     setNotesHidden(false);
-    setNoteFocus({ id, nonce: Date.now() });
+    setNoteFocus({ id, nonce: Date.now(), edit: true });
     if (!isDesktop) setNotesPanelOpen(true);
   }
 
@@ -240,10 +248,14 @@ export function FluxogramaPage({
     const id = notes.store.create({ nodeId, x: offset.x + siblings * 14, y: offset.y + siblings * 26 });
     if (!id) return;
     setNotesHidden(false);
-    setNoteFocus({ id, nonce: Date.now() });
+    setNoteFocus({ id, nonce: Date.now(), edit: true });
     if (isDesktop) {
       const rect = cardRect(nodeId);
-      if (rect) mapRef.current?.focusRect({ x: rect.x - 40, y: rect.y - 60, w: rect.w + NOTE_WIDTH + 100, h: rect.h + 200 }, { minScale: 0.85 });
+      if (rect)
+        mapRef.current?.focusRect(
+          { x: rect.x - 40, y: rect.y - 80, w: rect.w + NEW_NOTE_DEFAULTS.width + 100, h: Math.max(rect.h, NEW_NOTE_DEFAULTS.width) + 200 },
+          { minScale: 0.85 }
+        );
     }
   }
 
@@ -270,20 +282,36 @@ export function FluxogramaPage({
     if (!entry || !notes.store) return;
     const rect = entry.draft.nodeId ? cardRect(entry.draft.nodeId) : undefined;
     const center = mapRef.current?.visibleCenter() ?? { x: flowLayout.phases[0].rect.x + 60, y: flowLayout.phases[0].rect.y + 70 };
-    const target = rect ? { x: rect.x + entry.draft.x, y: rect.y + entry.draft.y } : { x: center.x - NOTE_WIDTH / 2, y: center.y - 60 };
+    const target = rect ? { x: rect.x + entry.draft.x, y: rect.y + entry.draft.y } : { x: center.x - entry.draft.width / 2, y: center.y - 60 };
     notes.store.edit(id, { nodeId: null, ...target }, { immediate: true });
+  }
+
+  function revealNote(id: string, extraWidth: number) {
+    const entry = notes.snapshot.notes.find((item) => item.id === id);
+    const position = entry ? noteWorldPosition(entry.draft, cardRect) : null;
+    if (!entry || !position) return;
+    const scale = mapRef.current?.getViewport().s ?? 1;
+    const height = entry.draft.height ?? entry.draft.width;
+    // Nota à esquerda e espaço da ferramenta à direita, no zoom atual.
+    mapRef.current?.focusRect(
+      { x: position.x - 16 / scale, y: position.y - 40 / scale, w: entry.draft.width + (extraWidth + 32) / scale, h: height + 80 / scale },
+      { keepScale: true }
+    );
   }
 
   const notesUi: NotesUi = {
     store: notes.store,
     snapshot: notes.snapshot,
     nodeTitle,
+    nodeCode,
     cardRect,
     onCreateForNode: createNodeNote,
     onCreateFree: createFreeNote,
     onLocate: locateNote,
     onUnlink: unlinkNote,
+    onReveal: revealNote,
     focusRequest: noteFocus,
+    interaction: noteInteraction,
     mode: isDesktop ? "map" : "inline"
   };
 
@@ -434,7 +462,7 @@ export function FluxogramaPage({
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-3 sm:px-6 xl:px-8">
           <SegmentedControl<BankId>
             label="Banco"
-            size="sm"
+            size="xs"
             value={state.bank}
             onChange={(bank) => dispatch({ type: "setBank", bank })}
             options={[
@@ -445,7 +473,7 @@ export function FluxogramaPage({
           {isDesktop && (
             <SegmentedControl<"map" | "overview">
               label="Visualização"
-              size="sm"
+              size="xs"
               value={state.mode}
               onChange={(mode) => dispatch({ type: "setMode", mode })}
               options={[
@@ -543,7 +571,7 @@ export function FluxogramaPage({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <div key={`${state.selection.kind}:${state.selection.id}`} className="flx-fade-in min-h-0 flex-1 overflow-y-auto pb-6">
+              <div key={`${state.selection.kind}:${state.selection.id}`} className="flx-details-in min-h-0 flex-1 overflow-y-auto pb-6">
                 {state.selection.kind === "node" ? (
                   <NodeDetails key={state.selection.id} node={flow.nodeById.get(state.selection.id)!} ctx={ctx} headingId="flx-panel-heading" />
                 ) : (

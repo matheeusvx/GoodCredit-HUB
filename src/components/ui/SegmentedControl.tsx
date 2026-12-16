@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({
   value: T;
   options: Option<T>[];
   onChange: (value: T) => void;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
   fill?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -42,7 +42,8 @@ export function SegmentedControl<T extends string>({
     return () => observer.disconnect();
   }, [value, options.length]);
 
-  const height = size === "sm" ? "h-9" : "h-11";
+  const height = size === "xs" ? "h-8" : size === "sm" ? "h-9" : "h-11";
+  const xs = size === "xs";
   return (
     <div
       ref={containerRef}
@@ -67,14 +68,14 @@ export function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(option.value)}
-            className={`relative z-[1] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-sm font-semibold leading-none outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-goodgreen-400/70 ${
+            className={`relative z-[1] inline-flex items-center justify-center ${xs ? "gap-1 px-2.5 text-[13px]" : "gap-1.5 px-3.5 text-sm"} whitespace-nowrap rounded-md font-semibold leading-none outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-goodgreen-400/70 ${
               selected ? "text-ink" : "text-ink-muted hover:text-ink-soft"
             }`}
           >
             {option.label}
             {option.badge !== undefined && (
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none transition-colors ${
+                className={`rounded-full px-1.5 py-0.5 ${xs ? "text-[10px]" : "text-[11px]"} font-semibold tabular-nums leading-none transition-colors ${
                   selected ? "bg-goodgreen-100 text-goodgreen-800" : "bg-slate-200/80 text-ink-muted"
                 }`}
               >

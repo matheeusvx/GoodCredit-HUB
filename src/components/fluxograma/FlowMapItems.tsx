@@ -85,6 +85,8 @@ export const FlowCard = memo(function FlowCard({
         animationDelay: motion?.enterDelay !== undefined ? `${motion.enterDelay}ms` : undefined
       }}
     >
+      {/* Ao selecionar: um anel verde se abre e some, marcando de onde vem o painel. */}
+      {selected && <span aria-hidden="true" className="flx-select-ping pointer-events-none absolute -inset-[3px] rounded-[14px]" />}
       <button
         type="button"
         data-flow-node={node.id}

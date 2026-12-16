@@ -23,6 +23,7 @@ import {
   NotesStore,
   NotesUnavailableError,
   DEFAULT_NOTE_STYLE,
+  DEFAULT_TEXT_STYLE,
   NOTE_COLORS,
   clampCoord,
   movedBy,
@@ -330,7 +331,7 @@ describe("anotações · armazenamento", () => {
     const id = store.create({ x: 0, y: 0, text: "minha" })!;
     await flush();
     // Outra aba grava antes.
-    await backend.update(id, 1, { text: "da outra aba", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE });
+    await backend.update(id, 1, { text: "da outra aba", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE });
     store.edit(id, { text: "minha editada" }, { immediate: true });
     await vi.advanceTimersByTimeAsync(0);
     await flush();
@@ -350,7 +351,7 @@ describe("anotações · armazenamento", () => {
     const { store, backend } = await ready();
     const id = store.create({ x: 0, y: 0, text: "a" })!;
     await flush();
-    await backend.update(id, 1, { text: "b", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE });
+    await backend.update(id, 1, { text: "b", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE });
     store.edit(id, { text: "c" }, { immediate: true });
     await vi.advanceTimersByTimeAsync(0);
     await flush();
@@ -414,7 +415,7 @@ describe("anotações · armazenamento", () => {
     await flush();
     expect(store.getSnapshot().notes[0].status).toBe("error");
     // Simula a linha criada apesar da falha.
-    backend.rows.set(id, { id, text: "x", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, version: 1, createdAt: "", updatedAt: "" });
+    backend.rows.set(id, { id, text: "x", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE, version: 1, createdAt: "", updatedAt: "" });
     store.edit(id, { text: "x2" }, { immediate: true });
     await vi.advanceTimersByTimeAsync(0);
     await flush();
@@ -463,8 +464,8 @@ describe("anotações · armazenamento", () => {
     const { store, backend } = await ready();
     const id = store.create({ x: 0, y: 0, text: "um" })!;
     await flush();
-    await backend.create("outra", { text: "de outro dispositivo", nodeId: "AG", x: 10, y: 10, collapsed: false, ...DEFAULT_NOTE_STYLE });
-    await backend.update(id, 1, { text: "um, revisto", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE });
+    await backend.create("outra", { text: "de outro dispositivo", nodeId: "AG", x: 10, y: 10, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE });
+    await backend.update(id, 1, { text: "um, revisto", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE });
     await store.refresh();
     const texts = store.getSnapshot().notes.map((entry) => entry.draft.text).sort();
     expect(texts).toEqual(["de outro dispositivo", "um, revisto"]);
@@ -533,8 +534,8 @@ describe("anotações · posição, texto e privacidade", () => {
 
   it("busca privada só nas notas, fora do índice geral", () => {
     const notes = [
-      { id: "1", draft: { text: "Ligar para a imobiliária", nodeId: "Q", x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE } },
-      { id: "2", draft: { text: "Conferir boleto", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE } }
+      { id: "1", draft: { text: "Ligar para a imobiliária", nodeId: "Q", x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE } },
+      { id: "2", draft: { text: "Conferir boleto", nodeId: null, x: 0, y: 0, collapsed: false, ...DEFAULT_NOTE_STYLE, style: DEFAULT_TEXT_STYLE } }
     ];
     const hits = searchNotes(notes, "imobiliaria", (id) => (id === "Q" ? "Defesa aceita?" : undefined));
     expect(hits.map((hit) => hit.id)).toEqual(["1"]);
@@ -622,6 +623,7 @@ describe("anotações · migração e acesso", () => {
       height: null,
       color: "verde",
       transparent: true,
+      style: DEFAULT_TEXT_STYLE,
       version: 3,
       createdAt: "c",
       updatedAt: "u"

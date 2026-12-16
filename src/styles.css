@@ -377,6 +377,17 @@
     background-color: #f3f5f4;
     background-image: radial-gradient(rgba(12, 26, 38, 0.14) 1px, transparent 1.3px);
     touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .flx-canvas :is(input, textarea, [contenteditable="true"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .flx-canvas a {
+    -webkit-user-drag: none;
   }
 
   .flx-note-fold {
@@ -387,6 +398,77 @@
     height: 12px;
     border-bottom-left-radius: 3px;
     background: linear-gradient(225deg, #f3f5f4 50%, #b2dcc3 50%);
+  }
+
+  /* Minhas anotações: papel adesivo pessoal, distinto dos cartões e dos post-its oficiais. */
+  .flx-note-paper {
+    background: var(--flx-paper);
+    color: var(--flx-ink);
+    box-shadow:
+      0 1px 1px rgba(12, 26, 38, 0.06),
+      0 14px 18px -14px rgba(12, 26, 38, 0.45),
+      0 4px 10px -6px rgba(12, 26, 38, 0.14);
+    transition: box-shadow 160ms ease-out, outline-color 120ms ease-out;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .flx-note-paper:hover {
+    box-shadow:
+      0 1px 1px rgba(12, 26, 38, 0.06),
+      0 18px 22px -14px rgba(12, 26, 38, 0.5),
+      0 6px 12px -6px rgba(12, 26, 38, 0.16);
+  }
+
+  .flx-note-paper--clear,
+  .flx-note-paper--clear:hover {
+    background: transparent;
+    box-shadow: none;
+    outline: 1.5px dashed color-mix(in srgb, var(--flx-ink) 35%, transparent);
+    outline-offset: -1.5px;
+  }
+
+  .flx-note-paper--selected,
+  .flx-note-paper--selected:hover,
+  .flx-note-paper:focus-visible {
+    outline: 2px solid #1f7c4e;
+    outline-offset: 3px;
+  }
+
+  .flx-note-paper--editing,
+  .flx-note-paper--editing:hover {
+    outline: 2px dashed #1f7c4e;
+    outline-offset: 3px;
+  }
+
+  .flx-note-paper--editing textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    caret-color: var(--flx-ink);
+  }
+
+  /* Faixa de cola: tom próximo ao papel, um pouco mais denso; também é a alça de mover. */
+  .flx-note-glue {
+    height: 16px;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 3px, rgba(255, 255, 255, 0.18) 3px 4px),
+      var(--flx-glue);
+  }
+
+  .flx-note-paper--clear .flx-note-glue {
+    background: color-mix(in srgb, var(--flx-glue) 55%, transparent);
+  }
+
+  .flx-note-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--flx-ink) 30%, transparent) transparent;
+  }
+
+  .flx-note-handle {
+    border-style: solid;
+    border-color: #1f7c4e;
+    border-radius: 2px;
+    background: #ffffff;
   }
 
   .flx-flash {
@@ -455,6 +537,60 @@
     animation: flx-fade-in 180ms ease-out;
   }
 
+  /* Links úteis e lupa: o botão afunda ao toque, o ícone reage, o painel nasce do botão e o
+     conteúdo entra em sequência curta. Cada movimento responde ao clique; nada fica em laço. */
+  .flx-press:active {
+    transform: scale(0.95);
+    transition-duration: 80ms;
+  }
+
+  .flx-icon-link {
+    animation: flx-icon-link 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .flx-icon-search {
+    animation: flx-icon-search 560ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: 40% 40%;
+  }
+
+  .flx-popover {
+    animation: flx-popover 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: top center;
+  }
+
+  .flx-popover--corner {
+    transform-origin: top right;
+  }
+
+  .flx-rise {
+    animation: flx-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--flx-delay, 60ms) + var(--flx-i, 0) * 35ms);
+  }
+
+  /* Etapa selecionada: um anel se abre a partir do cartão e some. */
+  .flx-select-ping {
+    box-shadow: 0 0 0 2px rgba(31, 124, 78, 0.55);
+    opacity: 0;
+    animation: flx-select-ping 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Painel da etapa: as seções entram em cascata curta (título, agente, consultas…). */
+  .flx-details-in > * > * {
+    animation: flx-rise 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .flx-details-in > * > *:nth-child(1) { animation-delay: 40ms; }
+  .flx-details-in > * > *:nth-child(2) { animation-delay: 90ms; }
+  .flx-details-in > * > *:nth-child(3) { animation-delay: 140ms; }
+  .flx-details-in > * > *:nth-child(4) { animation-delay: 190ms; }
+  .flx-details-in > * > *:nth-child(5) { animation-delay: 240ms; }
+  .flx-details-in > * > *:nth-child(n + 6) { animation-delay: 280ms; }
+
+  /* Visão geral: os cartões das fases sobem em sequência, da primeira à última. */
+  .flx-overview-card {
+    animation: flx-overview-card 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--flx-delay, 0ms);
+  }
+
   /* Movimento reduzido: nada desliza, pulsa ou desenha; a seleção muda direto. */
   @media (prefers-reduced-motion: reduce) {
     .flx-enter,
@@ -463,8 +599,19 @@
     .flx-arrive,
     .flx-pop,
     .flx-panel-in,
-    .flx-fade-in {
+    .flx-fade-in,
+    .flx-icon-link,
+    .flx-icon-search,
+    .flx-popover,
+    .flx-rise,
+    .flx-overview-card,
+    .flx-select-ping,
+    .flx-details-in > * > * {
       animation: none !important;
+    }
+
+    .flx-press:active {
+      transform: none;
     }
 
     .flx-trail {
@@ -505,6 +652,65 @@
     55% {
       transform: scale(1.015);
       box-shadow: 0 0 0 8px rgba(31, 124, 78, 0.24);
+    }
+  }
+
+  @keyframes flx-icon-link {
+    0% {
+      transform: rotate(0deg) scale(1);
+    }
+    35% {
+      transform: rotate(-35deg) scale(1.15);
+    }
+    100% {
+      transform: rotate(0deg) scale(1);
+    }
+  }
+
+  @keyframes flx-icon-search {
+    0% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+    30% {
+      transform: translate(-2px, -1px) rotate(-14deg);
+    }
+    60% {
+      transform: translate(2px, 1px) rotate(10deg);
+    }
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+  }
+
+  @keyframes flx-popover {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.94);
+    }
+  }
+
+  @keyframes flx-select-ping {
+    0% {
+      opacity: 1;
+      transform: scale(0.98);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.06);
+    }
+  }
+
+  @keyframes flx-overview-card {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.985);
+    }
+  }
+
+  @keyframes flx-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
     }
   }
 
