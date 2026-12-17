@@ -1,3 +1,4 @@
+import { useAuth } from "../contexts/AuthContext";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DeleteCaseDialog, FinalizeDialog, ReceiptDialog, VoidDialog } from "../components/registration-financial/CaseActionDialogs";
@@ -13,7 +14,7 @@ import { caseDraftKey, useRegistrationCaseAutosave, type CaseSaveStatus } from "
 import { calculateRegistrationFinancialMetrics, canChangeOperationMode } from "../lib/registration/financial/calculations";
 import { activeTransactions } from "../lib/registration/financial/categories";
 import { toCaseInput } from "../lib/registration/financial/caseInput";
-import { DERIVED_COLLECTION_LABELS, deriveCollectionStatus, MANUAL_COLLECTION_LABELS } from "../lib/registration/financial/collectionStatus";
+import { deriveCollectionStatus, collectionChoices, type CollectionChoice } from "../lib/registration/financial/collectionStatus";
 import { todayInSaoPaulo } from "../lib/registration/financial/dates";
 import { navigateRegistration } from "../lib/registration/financial/navigation";
 import { generateRegistrationFinancialPdf } from "../lib/registration/financial/pdf";
@@ -34,6 +35,8 @@ type Dialogs =
   | null;
 
 export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) {
+  const { user } = useAuth();
+  const draftKey = caseDraftKey(caseId, user?.id);
   const [record, setRecord] = useState<RegistrationFinancialCase | null>(null);
   const [input, setInput] = useState<RegistrationFinancialCaseInput | null>(null);
   const [transactions, setTransactions] = useState<RegistrationFinancialTransaction[]>([]);
@@ -46,7 +49,7 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
   const locked = Boolean(record?.archivedAt || record?.financialFinalizedAt);
 
   const autosave = useRegistrationCaseAutosave({
-    caseId, input: input ?? ({} as RegistrationFinancialCaseInput), enabled: Boolean(record && input) && !locked,
+    caseId, draftKey, input: input ?? ({} as RegistrationFinancialCaseInput), enabled: Boolean(record && input) && !locked,
     onSaved: useCallback((saved: RegistrationFinancialCase) => setRecord(saved), [])
   });
   const { reset } = autosave;
@@ -60,13 +63,13 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
       setInput(fresh);
       reset(fresh, detail.financialCase.updatedAt);
       setLoadError("");
-      const stored = localStorage.getItem(caseDraftKey(caseId));
+      const stored = localStorage.getItem(draftKey);
       const kept = stored ? (JSON.parse(stored) as { input: RegistrationFinancialCaseInput }).input : null;
       setDraft(kept && JSON.stringify(kept) !== JSON.stringify(fresh) ? kept : null);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Não foi possível carregar o processo.");
     }
-  }, [caseId, reset]);
+  }, [caseId, draftKey, reset]);
   useEffect(() => { void load(); void listRegistrationOperationalSuggestions().then(setSuggestions).catch(() => undefined); }, [load]);
 
   const current = useMemo(() => (record && input ? { ...record, ...input } : null), [record, input]);
@@ -103,7 +106,7 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
 
   async function removeCase() {
     await deleteFinancialCase(caseId, record!.updatedAt);
-    try { localStorage.removeItem(caseDraftKey(caseId)); }
+    try { localStorage.removeItem(draftKey); }
     finally { navigateRegistration(LIST_PATH, true); }
   }
 
@@ -148,8 +151,7 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
     try { await act(() => reopenFinancialCase(caseId)); } catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível reabrir."); }
   }
 
-  const manualCollection = input.collectionStatus === "CHARGE_SENT" || input.collectionStatus === "DO_NOT_CHARGE" ? input.collectionStatus : "";
-  const automaticLabel = (() => { const auto = deriveCollectionStatus({ collectionStatus: null }, metrics); return auto ? DERIVED_COLLECTION_LABELS[auto] : "nada a cobrar"; })();
+  const choices = collectionChoices(input.collectionStatus, metrics);
   const single = [{ id: caseId, label: `Nº ${record.controlNumber ?? "—"} · ${input.clientName}`, operationMode: input.operationMode }];
 
   return (
@@ -171,7 +173,7 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
             <Button onClick={() => void autosave.flush().then(() => generateRegistrationFinancialPdf({ financialCase: current, transactions, metrics }))}>Baixar PDF</Button>
             {!record.archivedAt && (record.financialFinalizedAt ? <Button onClick={() => void reopen()}>Reabrir</Button> : <Button onClick={() => setDialog({ kind: "finalize" })}>Finalizar processo</Button>)}
             <Button onClick={() => void toggleArchived()}>{record.archivedAt ? "Restaurar" : "Arquivar"}</Button>
-            <Button variant="danger" onClick={() => void prepareDelete()}>Excluir cliente</Button>
+            {record.ownerId === user?.id && <Button variant="danger" onClick={() => void prepareDelete()}>Excluir cliente</Button>}
           </div>
         </div>
       </div>
@@ -181,7 +183,7 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
           <span>Há alterações deste processo que não chegaram a ser salvas neste navegador.</span>
           <span className="flex gap-2">
             <Button size="sm" variant="primary" onClick={() => { setInput(draft); setDraft(null); }}>Recuperar</Button>
-            <Button size="sm" onClick={() => { localStorage.removeItem(caseDraftKey(caseId)); setDraft(null); }}>Descartar</Button>
+            <Button size="sm" onClick={() => { localStorage.removeItem(draftKey); setDraft(null); }}>Descartar</Button>
           </span>
         </div>
       </Alert>}
@@ -215,9 +217,9 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
           </div>
           <Field label="Status de pagamento"><SelectInput value={input.paymentStatus} options={PAYMENT_STATUS_LABELS} onChange={(value) => set("paymentStatus", value)} disabled={locked} /></Field>
           <Field label="Cobrança">
-            <SelectInput<"" | "CHARGE_SENT" | "DO_NOT_CHARGE"> value={manualCollection} placeholder={null} disabled={locked}
-              onChange={(value) => set("collectionStatus", value || null)}
-              options={[["", `Automática: ${automaticLabel}`], ...Object.entries(MANUAL_COLLECTION_LABELS) as Array<["CHARGE_SENT" | "DO_NOT_CHARGE", string]>]} />
+            <SelectInput<CollectionChoice> value={choices.value} placeholder={null} disabled={locked}
+              onChange={(value) => set("collectionStatus", value === "AUTO" ? null : value)}
+              options={choices.options} />
           </Field>
           <Field label="Assessoria"><FinancialMoneyInput valueCents={input.advisoryFeeExpectedCents} onChange={(value) => set("advisoryFeeExpectedCents", value)} disabled={locked} /></Field>
           <Field label="Preço fechado com o cliente" hint="Já com a assessoria. Deixe vazio se não houver."><FinancialMoneyInput valueCents={input.agreedTotalCents ?? 0} onChange={(value) => set("agreedTotalCents", value)} disabled={locked} /></Field>

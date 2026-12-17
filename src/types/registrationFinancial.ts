@@ -13,8 +13,8 @@ export type RegistrationFinancialAdjustmentDirection = "POSITIVE" | "NEGATIVE";
 
 export type RegistrationIqStatus =
   | "SANTANDER" | "CAIXA" | "INTER" | "ITAU" | "BRADESCO" | "BANCO_DO_BRASIL" | "NAO";
-export type RegistrationPaymentStatus = "TO_CHARGE" | "FULL_PAYMENT" | "FOLLOWED_ACCOUNT" | "ADVISORY_ONLY" | "NO_PAYMENT";
-export type RegistrationCollectionStatus = "TO_CHARGE" | "ALREADY_PAID" | "NOTHING_PAID" | "DO_NOT_CHARGE" | "CHARGE_SENT";
+export type RegistrationPaymentStatus = "TO_CHARGE" | "FULL_PAYMENT" | "FOLLOWED_ACCOUNT" | "ADVISORY_ONLY" | "NO_PAYMENT" | "REIMBURSEMENT" | "REVERSAL";
+export type RegistrationCollectionStatus = "TO_CHARGE" | "ALREADY_PAID" | "NOTHING_PAID" | "MANUAL_TO_CHARGE" | "PAID" | "DO_NOT_CHARGE" | "CHARGE_SENT";
 export type RegistrationItbiPaymentStatus = "PENDING" | "DUE_BY_GOODCREDIT" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "EXEMPT" | "NOT_APPLICABLE";
 export type RegistrationCostsPaymentStatus = "PENDING" | "DUE_BY_GOODCREDIT" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "NOT_APPLICABLE";
 export type RegistrationSellerPaymentStatus = "PENDING" | "IN_PROGRESS" | "PAID" | "NOT_APPLICABLE";
@@ -102,7 +102,7 @@ export interface RegistrationFinancialTransaction {
   updatedAt: string;
 }
 
-/** Collection state shown to the user: computed from the money, except the two manual choices. */
+/** Collection state shown to the user: computed from the money, with manual overrides. */
 export type RegistrationDerivedCollectionStatus = "TO_CHARGE" | "PARTIAL" | "PAID" | "CHARGE_SENT" | "DO_NOT_CHARGE";
 
 export interface RegistrationFinancialMetrics {

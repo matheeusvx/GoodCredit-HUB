@@ -1,3 +1,4 @@
+import { DEFAULT_PROCESS_FILTERS, filterProcesses, type ProcessFilters } from "./processFilters";
 import { describe, expect, it } from "vitest";
 import { calculateRegistrationFinancialMetrics } from "./calculations";
 import { suggestReceipt } from "./collection";
@@ -37,7 +38,7 @@ function snapshot(financialCase: RegistrationFinancialCase, transactions: Regist
 }
 
 describe("cenários completos do balancete", () => {
-  it("criar → receber parte → receber o resto: a cobrança vira Já pago em todas as telas", () => {
+  it("criar → receber parte → receber o resto: a cobrança vira Pago em todas as telas", () => {
     const item = newCase({ itbiAmountCents: 100_000, itbiPaymentStatus: "DUE_BY_GOODCREDIT" });
     let entries: RegistrationFinancialTransaction[] = [];
 
@@ -59,7 +60,7 @@ describe("cenários completos do balancete", () => {
     expect(view.dashboard.toCharge).toBe(0);
     expect(view.report.netIncomeCents).toBe(300_000);
     expect(view.report.receivableCents).toBe(0);
-    expect(view.csv).toContain('"Já pago"');
+    expect(view.csv).toContain('"Pago"');
   });
 
   it("pagar o ITBI pela GoodCredit e depois cancelar: a despesa some e volta a ser pendência", () => {
@@ -118,7 +119,23 @@ describe("cenários completos do balancete", () => {
     expect(view.report.directCustomerPaymentsCents).toBe(90_000);
   });
 
-  it("Não cobrar e Enviamos cobrança são as únicas escolhas manuais", () => {
+  it("permite marcar Pago e A cobrar sem alterar o caixa", () => {
+    const paid = snapshot(newCase({ collectionStatus: "PAID", paymentStatus: "REIMBURSEMENT" }), [],
+      { ...december, collectionStatus: "PAID", paymentStatus: "REIMBURSEMENT" });
+    expect(paid.dashboard.toCharge).toBe(0);
+    expect(paid.report.processes).toHaveLength(1);
+    expect(paid.metrics.outstandingTotalCents).toBe(200_000);
+    expect(paid.csv).toContain('"Pago"');
+
+    const open = snapshot(newCase({ collectionStatus: "MANUAL_TO_CHARGE", paymentStatus: "REVERSAL" }),
+      [tx("INCOME", 200_000, { advisoryAllocationCents: 200_000 })],
+      { ...december, collectionStatus: "TO_CHARGE", paymentStatus: "REVERSAL" });
+    expect(open.dashboard.toCharge).toBe(1);
+    expect(open.report.processes).toHaveLength(1);
+    expect(open.metrics.outstandingTotalCents).toBe(0);
+  });
+
+  it("mantém as regras de cobrança anteriores", () => {
     const item = newCase();
     expect(snapshot({ ...item, collectionStatus: "CHARGE_SENT" }, []).collection).toBe("CHARGE_SENT");
     expect(snapshot({ ...item, collectionStatus: "DO_NOT_CHARGE" }, []).collection).toBe("DO_NOT_CHARGE");
@@ -140,5 +157,34 @@ describe("cenários completos do balancete", () => {
   it("processo novo sem valor de ITBI não conta como pendência de ITBI", () => {
     expect(snapshot(newCase(), []).dashboard.pendingItbiOrRegistry).toBe(0);
     expect(snapshot(newCase({ itbiAmountCents: 1000 }), []).dashboard.pendingItbiOrRegistry).toBe(1);
+  });
+});
+
+describe("filtros da lista de processos", () => {
+  const items = [
+    newCase({ id: "1", clientName: "Ana", createdAt: "2026-12-18T02:59:00Z", updatedAt: "2026-12-20T20:00:00Z", paymentStatus: "REVERSAL", collectionStatus: "PAID" }),
+    newCase({ id: "2", clientName: "Bruno", createdAt: "2026-12-18T03:00:00Z", updatedAt: "2026-12-18T03:00:00Z", operationMode: "ADVISORY_ONLY", advisoryFeeExpectedCents: 300_000 }),
+    newCase({ id: "3", clientName: "Carlos", archivedAt: "2026-12-20", createdAt: "2026-12-19T10:00:00Z" })
+  ].map(financialCase => ({ financialCase, metrics: calculateRegistrationFinancialMetrics(financialCase, []) }));
+  const ids = (patch: Partial<ProcessFilters>) => filterProcesses(items, { ...DEFAULT_PROCESS_FILTERS, ...patch }, new Map()).map(row => row.financialCase.id);
+
+  it("inclui os limites do período pelo horário de São Paulo", () => {
+    expect(ids({ start: "2026-12-17", end: "2026-12-17" })).toEqual(["1"]);
+    expect(ids({ start: "2026-12-18" })).toEqual(["2"]);
+    expect(ids({ end: "2026-12-17" })).toEqual(["1"]);
+  });
+  it("combina tipo, cobrança, pagamento e busca", () => {
+    expect(ids({ search: "ANA", payment: "REVERSAL", collection: "PAID" })).toEqual(["1"]);
+    expect(ids({ mode: "ADVISORY_ONLY", payment: "REVERSAL" })).toEqual([]);
+    expect(ids({ mode: "ADVISORY_ONLY", collection: "TO_CHARGE" })).toEqual(["2"]);
+  });
+  it("distingue registro de atualização e mantém a lista original", () => {
+    expect(ids({})).toEqual(["2", "1"]);
+    expect(ids({ sort: "OLDEST" })).toEqual(["1", "2"]);
+    expect(ids({ sort: "UPDATED" })).toEqual(["1", "2"]);
+    expect(ids({ sort: "NAME_DESC", showArchived: true })).toEqual(["3", "2", "1"]);
+    expect(ids({ sort: "NAME_ASC" })).toEqual(["1", "2"]);
+    expect(ids({ sort: "OUTSTANDING" })).toEqual(["2", "1"]);
+    expect(items[0].financialCase.id).toBe("1");
   });
 });

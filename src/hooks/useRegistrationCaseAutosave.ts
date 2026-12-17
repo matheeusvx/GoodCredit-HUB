@@ -6,7 +6,7 @@ import type { RegistrationFinancialCase, RegistrationFinancialCaseInput } from "
 export type CaseSaveStatus = "IDLE" | "PENDING" | "SAVING" | "SAVED" | "ERROR" | "INVALID" | "CONFLICT";
 
 const DELAY_MS = 700;
-export const caseDraftKey = (id: string) => `balancete-rascunho:${id}`;
+export const caseDraftKey = (id: string, userId: string | undefined) => `balancete-rascunho:${userId}:${id}`;
 
 /**
  * Saves the case on its own, 700 ms after the last change, when the tab is hidden,
@@ -14,8 +14,8 @@ export const caseDraftKey = (id: string) => `balancete-rascunho:${id}`;
  * Each save sends the version it started from; a newer version elsewhere stops it (CONFLICT).
  * A failed save keeps a copy in this browser so nothing typed is lost.
  */
-export function useRegistrationCaseAutosave({ caseId, input, enabled, onSaved }: {
-  caseId: string; input: RegistrationFinancialCaseInput; enabled: boolean; onSaved: (record: RegistrationFinancialCase) => void;
+export function useRegistrationCaseAutosave({ caseId, draftKey, input, enabled, onSaved }: {
+  caseId: string; draftKey: string; input: RegistrationFinancialCaseInput; enabled: boolean; onSaved: (record: RegistrationFinancialCase) => void;
 }) {
   const [status, setStatus] = useState<CaseSaveStatus>("IDLE");
   const [message, setMessage] = useState("");
@@ -51,20 +51,20 @@ export function useRegistrationCaseAutosave({ caseId, input, enabled, onSaved }:
         const record = await updateFinancialCase(caseId, snapshot, version.current!);
         version.current = record.updatedAt;
         savedSnapshot.current = JSON.stringify(snapshot);
-        localStorage.removeItem(caseDraftKey(caseId));
+        localStorage.removeItem(draftKey);
         setSavedAt(new Date());
         setMessage("");
         setStatus(isDirty() ? "PENDING" : "SAVED");
         onSavedRef.current(record);
       } catch (error) {
-        localStorage.setItem(caseDraftKey(caseId), JSON.stringify({ input: snapshot, at: new Date().toISOString() }));
+        localStorage.setItem(draftKey, JSON.stringify({ input: snapshot, at: new Date().toISOString() }));
         if (error instanceof RegistrationCaseConflictError) { setStatus("CONFLICT"); setMessage(error.message); }
         else { setStatus("ERROR"); setMessage(error instanceof Error ? error.message : "Não foi possível salvar."); }
       }
     })();
     inFlight.current = run;
     try { await run; } finally { inFlight.current = null; }
-  }, [caseId, enabled, isDirty]);
+  }, [caseId, draftKey, enabled, isDirty]);
 
   /** Saves now whatever is waiting. Resolves once the server has it (or the save failed). */
   const flush = useCallback(async () => {

@@ -1,5 +1,6 @@
+import { duplicateCaseLabels } from "../../lib/registration/financial/caseLabels";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DERIVED_COLLECTION_LABELS, deriveCollectionStatus, MANUAL_COLLECTION_LABELS } from "../../lib/registration/financial/collectionStatus";
+import { DERIVED_COLLECTION_LABELS, deriveCollectionStatus, collectionChoices, type CollectionChoice } from "../../lib/registration/financial/collectionStatus";
 import { formatDateBR } from "../../lib/registration/financial/dates";
 import { formatCentsBRL } from "../../lib/registration/financial/money";
 import { calculateOperationalDashboard } from "../../lib/registration/financial/operationalReport";
@@ -8,7 +9,9 @@ import type { RegistrationOperationalCasePatch } from "../../services/registrati
 import type { RegistrationFinancialCaseWithMetrics } from "../../types/registrationFinancial";
 import { StatTile } from "../ui/StatTile";
 import { OperationalStatusSelect } from "./OperationalStatusSelect";
-import { Button, INPUT } from "./ui";
+import { DEFAULT_PROCESS_FILTERS, filterProcesses, PROCESS_SORTS, registrationDay, type ProcessFilters } from "../../lib/registration/financial/processFilters";
+import { REGISTRATION_FINANCIAL_MODE_LABELS } from "../../lib/registration/financial/constants";
+import { Button, Field, INPUT, SelectInput } from "./ui";
 
 type OptionalColumn = "referral" | "bank" | "cash" | "itbi" | "itbiPayment" | "protocol" | "registryCosts" | "registryPayment" | "bankDelivery" | "sellerPayment";
 const OPTIONAL_LABELS: Record<OptionalColumn, string> = {
@@ -17,28 +20,25 @@ const OPTIONAL_LABELS: Record<OptionalColumn, string> = {
 };
 const COLUMNS_KEY = "balancete-colunas";
 type CostTarget = "ITBI" | "REGISTRY_FEES";
-type CollectionChoice = "AUTO" | "CHARGE_SENT" | "DO_NOT_CHARGE";
 
 export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onCostStatus }: {
   records: RegistrationFinancialCaseWithMetrics[]; onNew: () => void; onOpen: (id: string) => void;
   onQuickUpdate: (id: string, patch: RegistrationOperationalCasePatch) => Promise<void>;
   onCostStatus: (record: RegistrationFinancialCaseWithMetrics, target: CostTarget, status: string) => Promise<void>;
 }) {
-  const [search, setSearch] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const labels = useMemo(() => duplicateCaseLabels(records), [records]);
+  const [filters, setFilters] = useState(DEFAULT_PROCESS_FILTERS);
+  const patch = (change: Partial<ProcessFilters>) => setFilters(current => ({ ...current, ...change }));
+  const clear = () => setFilters(DEFAULT_PROCESS_FILTERS);
+  const invalidRange = filters.start && filters.end && filters.start > filters.end;
   const [columns, setColumns] = useState<Set<OptionalColumn>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "[]") as OptionalColumn[]); } catch { return new Set(); }
   });
   useEffect(() => { localStorage.setItem(COLUMNS_KEY, JSON.stringify([...columns])); }, [columns]);
   const show = (column: OptionalColumn) => columns.has(column);
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
-    return records.filter(({ financialCase: item }) => (showArchived || !item.archivedAt) && (!term ||
-      `${item.controlNumber ?? ""} ${item.clientName} ${item.processReference} ${item.registryOffice} ${item.operationalStatus}`.toLocaleLowerCase("pt-BR").includes(term)));
-  }, [records, search, showArchived]);
-  const dashboard = calculateOperationalDashboard(records);
-  const visible = records.filter(({ financialCase }) => showArchived || !financialCase.archivedAt);
+  const filtered = useMemo(() => filterProcesses(records, filters, labels), [records, filters, labels]);
+  const dashboard = calculateOperationalDashboard(filtered);
 
   return (
     <section role="tabpanel" aria-label="Processos" className="stagger space-y-5">
@@ -52,23 +52,47 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-[240px] flex-1 flex-col gap-1.5">
           <span className="text-[13px] font-medium text-ink-soft">Buscar</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={INPUT} />
+          <input type="search" value={filters.search} placeholder="Cliente, número ou cartório" onChange={(event) => patch({ search: event.target.value })} className={INPUT} />
         </label>
+        <Field label="Ordenar por" className="w-full sm:w-52">
+          <SelectInput value={filters.sort} placeholder={null} options={PROCESS_SORTS} onChange={sort => patch({ sort })} />
+        </Field>
         <label className="inline-flex h-10 cursor-pointer items-center gap-2 text-sm text-ink-soft">
-          <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} className="h-4 w-4 accent-goodgreen-600" />Mostrar arquivados
+          <input type="checkbox" checked={filters.showArchived} onChange={(event) => patch({ showArchived: event.target.checked })} className="h-4 w-4 accent-goodgreen-600" />Mostrar arquivados
         </label>
         <ColumnsMenu columns={columns} onChange={setColumns} />
         <Button variant="primary" onClick={onNew}>Novo processo</Button>
       </div>
 
-      {filtered.length === 0 ? (
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
+        <Field label="Tipo de operação" className="col-span-2 md:col-span-1">
+          <SelectInput value={filters.mode} placeholder={null} options={{ ALL: "Todos", ...REGISTRATION_FINANCIAL_MODE_LABELS }} onChange={mode => patch({ mode })} />
+        </Field>
+        <Field label="Status de pagamento">
+          <SelectInput value={filters.payment} placeholder={null} options={{ ALL: "Todos", ...PAYMENT_STATUS_LABELS }} onChange={payment => patch({ payment })} />
+        </Field>
+        <Field label="Cobrança">
+          <SelectInput value={filters.collection} placeholder={null} options={{ ALL: "Todas", ...DERIVED_COLLECTION_LABELS }} onChange={collection => patch({ collection })} />
+        </Field>
+        <Field label="Registro de">
+          <input type="date" className={INPUT} value={filters.start} max={filters.end || undefined} onChange={event => patch({ start: event.target.value })} />
+        </Field>
+        <Field label="Registro até">
+          <input type="date" className={INPUT} value={filters.end} min={filters.start || undefined} onChange={event => patch({ end: event.target.value })} />
+        </Field>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span role="status" className="text-sm text-ink-muted">{filtered.length} de {records.length} processos</span>
+        <Button variant="quiet" size="sm" onClick={clear}>Limpar filtros</Button>
+      </div>
+
+      {invalidRange ? <p role="alert" className="text-sm text-rose-700">A data inicial deve ser anterior ou igual à data final.</p> : filtered.length === 0 ? (
         <div className="surface px-6 py-12 text-center">
-          {visible.length === 0 ? <>
+          {records.length === 0 ? <>
             <p className="font-semibold text-ink">Nenhum processo ainda</p>
             <div className="mt-4"><Button variant="primary" onClick={onNew}>Novo processo</Button></div>
           </> : <>
-            <p className="font-semibold text-ink">Nada encontrado para “{search}”</p>
-            <div className="mt-4"><Button onClick={() => setSearch("")}>Limpar busca</Button></div>
+            <p className="font-semibold text-ink">Nenhum processo corresponde aos filtros.</p>
           </>}
         </div>
       ) : <>
@@ -77,7 +101,7 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
             <thead className="sticky top-0 z-20 text-[13px] text-ink-muted">
               <tr>
                 <Th sticky="number">Nº</Th><Th sticky="client">Cliente</Th><Th>Cobrança</Th><Th>A receber</Th><Th>Recebido</Th><Th>Lucro previsto</Th>
-                <Th>Status de pagamento</Th><Th>IQ</Th><Th>Assinatura</Th>
+                <Th>Status de pagamento</Th><Th>IQ</Th><Th>Registro</Th><Th>Assinatura</Th>
                 {show("referral") && <Th>Indicação</Th>}{show("bank") && <Th>Agência/Banco</Th>}{show("cash") && <Th>Resultado de caixa</Th>}
                 {show("itbi") && <Th>Valor do ITBI</Th>}{show("itbiPayment") && <Th>Pagamento do ITBI</Th>}
                 <Th>Cartório</Th>{show("protocol") && <Th>Protocolo</Th>}
@@ -90,8 +114,7 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
               {filtered.map((record) => {
                 const item = record.financialCase;
                 const collection = deriveCollectionStatus(item, record.metrics);
-                const manual: CollectionChoice = item.collectionStatus === "CHARGE_SENT" || item.collectionStatus === "DO_NOT_CHARGE" ? item.collectionStatus : "AUTO";
-                const automatic = deriveCollectionStatus({ collectionStatus: null }, record.metrics);
+                const choices = collectionChoices(item.collectionStatus, record.metrics);
                 return (
                   <tr key={item.id} tabIndex={0} onClick={() => onOpen(item.id)} onKeyDown={(event) => { if (event.key === "Enter") onOpen(item.id); }}
                     aria-label={`Abrir processo de ${item.clientName}`}
@@ -101,14 +124,14 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-ink group-hover:text-goodgreen-800">{item.clientName}</p>
-                          <p className="truncate text-xs text-ink-muted">{item.archivedAt ? "Arquivado" : item.processReference || "Sem referência"}</p>
+                          <p className="truncate text-xs text-ink-muted">{item.archivedAt ? "Arquivado" : item.processReference || "Sem referência"}{labels.get(item.id)}</p>
                         </div>
                         <span className="shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-goodgreen-700 group-hover:bg-goodgreen-50 group-hover:underline">Abrir</span>
                       </div>
                     </Td>
                     <Td>
-                      <OperationalStatusSelect<CollectionChoice> value={manual} toneKey={collection} ariaLabel={`Cobrança de ${item.clientName}`}
-                        options={{ AUTO: automatic ? DERIVED_COLLECTION_LABELS[automatic] : "Nada a cobrar", ...MANUAL_COLLECTION_LABELS }}
+                      <OperationalStatusSelect<CollectionChoice> value={choices.value} toneKey={collection} ariaLabel={`Cobrança de ${item.clientName}`}
+                        options={choices.options}
                         onSave={(value) => onQuickUpdate(item.id, { collectionStatus: value === "AUTO" ? null : value })} />
                     </Td>
                     <Td><span className={`font-semibold tabular-nums ${record.metrics.outstandingTotalCents > 0 ? "text-ink" : "text-ink-muted"}`}>{formatCentsBRL(record.metrics.outstandingTotalCents)}</span></Td>
@@ -116,6 +139,7 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
                     <Td><span className={`tabular-nums ${(record.metrics.projectedProfitCents ?? 0) < 0 ? "text-rose-700" : ""}`}>{record.metrics.projectedProfitCents == null ? "—" : formatCentsBRL(record.metrics.projectedProfitCents)}</span></Td>
                     <Td><OperationalStatusSelect value={item.paymentStatus} options={PAYMENT_STATUS_LABELS} ariaLabel={`Status de pagamento de ${item.clientName}`} onSave={(value) => onQuickUpdate(item.id, { paymentStatus: value })} /></Td>
                     <Td><OperationalStatusSelect value={item.iqStatus} toneKey={null} options={IQ_STATUS_LABELS} ariaLabel={`IQ de ${item.clientName}`} onSave={(value) => onQuickUpdate(item.id, { iqStatus: value })} /></Td>
+                    <Td><span className="tabular-nums">{formatDateBR(registrationDay(item))}</span></Td>
                     <Td><span className="tabular-nums">{formatDateBR(item.signingDate)}</span></Td>
                     {show("referral") && <Td>{item.referralSource || "—"}</Td>}
                     {show("bank") && <Td>{item.bankBranch || "—"}</Td>}
@@ -143,7 +167,7 @@ export function ControlProcessesTab({ records, onNew, onOpen, onQuickUpdate, onC
               <button key={item.id} type="button" onClick={() => onOpen(item.id)} className="surface block w-full p-4 text-left transition-colors hover:border-goodgreen-300">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs text-ink-muted">Nº {item.controlNumber ?? "—"}</p>
+                    <p className="text-xs text-ink-muted">Nº {item.controlNumber ?? "—"}{labels.get(item.id)} · Registro em {formatDateBR(registrationDay(item))}</p>
                     <p className="truncate font-semibold text-ink">{item.clientName}</p>
                   </div>
                   {collection && <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${collection === "PAID" ? "border-goodgreen-200 bg-goodgreen-50 text-goodgreen-800" : collection === "DO_NOT_CHARGE" ? "border-slate-200 bg-slate-50 text-ink-soft" : "border-amber-300 bg-amber-50 text-amber-900"}`}>{DERIVED_COLLECTION_LABELS[collection]}</span>}

@@ -41,7 +41,12 @@ export function RegistrationFinancialListPage({ creating = false }: { creating?:
     } catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível carregar o balancete."); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [load]);
 
   function changeTab(next: RegistrationFinancialTab) {
     setTab(next);

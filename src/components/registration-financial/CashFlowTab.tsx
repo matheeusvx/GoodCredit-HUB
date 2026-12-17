@@ -1,3 +1,4 @@
+import { duplicateCaseLabels } from "../../lib/registration/financial/caseLabels";
 import { useMemo, useState } from "react";
 import { REGISTRATION_TRANSACTION_LABELS } from "../../lib/registration/financial/constants";
 import { formatDateBR } from "../../lib/registration/financial/dates";
@@ -18,6 +19,7 @@ export function CashFlowTab({ records, transactions, onSave, onVoid }: {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
+  const labels = useMemo(() => duplicateCaseLabels(records), [records]);
   const [search, setSearch] = useState("");
   const [type, setType] = useState<"ALL" | RegistrationFinancialTransactionType>("ALL");
   const [showVoided, setShowVoided] = useState(false);
@@ -25,17 +27,17 @@ export function CashFlowTab({ records, transactions, onSave, onVoid }: {
   // Finalized or archived cases accept no entries: they are not offered and their entries cannot be edited here.
   const open = (id: string) => { const item = cases.get(id); return Boolean(item && !item.archivedAt && !item.financialFinalizedAt); };
   const options: CaseOption[] = records.filter(({ financialCase }) => open(financialCase.id))
-    .map(({ financialCase: item }) => ({ id: item.id, label: `Nº ${item.controlNumber ?? "—"} · ${item.clientName}`, operationMode: item.operationMode }));
+    .map(({ financialCase: item }) => ({ id: item.id, label: `Nº ${item.controlNumber ?? "—"} · ${item.clientName}${labels.get(item.id) ?? ""}`, operationMode: item.operationMode }));
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
     return transactions.filter((item) => {
       const owner = cases.get(item.caseId);
-      const text = `${owner?.controlNumber ?? ""} ${owner?.clientName ?? ""} ${owner?.processReference ?? ""} ${item.category} ${item.description} ${item.paymentMethod}`.toLocaleLowerCase("pt-BR");
+      const text = `${owner?.controlNumber ?? ""}${labels.get(item.caseId) ?? ""} ${owner?.clientName ?? ""} ${owner?.processReference ?? ""} ${item.category} ${item.description} ${item.paymentMethod}`.toLocaleLowerCase("pt-BR");
       return (showVoided || !item.voidedAt) && (!start || item.transactionDate >= start) && (!end || item.transactionDate <= end)
         && (!term || text.includes(term)) && (type === "ALL" || item.transactionType === type);
     });
-  }, [transactions, cases, start, end, search, type, showVoided]);
+  }, [transactions, cases, labels, start, end, search, type, showVoided]);
 
   return (
     <section role="tabpanel" aria-label="Entradas e saídas" className="stagger space-y-5">
@@ -69,7 +71,7 @@ export function CashFlowTab({ records, transactions, onSave, onVoid }: {
                 return (
                   <tr key={item.id} className={voided ? "text-ink-muted" : ""}>
                     <td className="whitespace-nowrap px-4 py-3 align-top tabular-nums">{formatDateBR(item.transactionDate)}</td>
-                    <td className="px-4 py-3 align-top"><p className="font-medium text-ink">Nº {owner?.controlNumber ?? "—"} · {owner?.clientName ?? "—"}</p></td>
+                    <td className="px-4 py-3 align-top"><p className="font-medium text-ink">Nº {owner?.controlNumber ?? "—"} · {owner?.clientName ?? "—"}{labels.get(item.caseId)}</p></td>
                     <td className="px-4 py-3 align-top">
                       <p className={voided ? "line-through" : "text-ink"}>{REGISTRATION_TRANSACTION_LABELS[item.transactionType]}{item.category ? ` · ${item.category}` : ""}</p>
                       {(item.description || item.depositBank) && <p className="mt-0.5 text-[13px] text-ink-muted">{[item.description, item.depositBank && `em ${item.depositBank}`].filter(Boolean).join(" · ")}</p>}

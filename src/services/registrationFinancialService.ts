@@ -107,20 +107,30 @@ async function transactionsForCases(caseIds: string[]): Promise<Map<string, Regi
   const grouped = new Map<string, RegistrationFinancialTransaction[]>();
   if (caseIds.length === 0) return grouped;
   const client = requireSupabase();
-  const { data, error } = await client.from("registration_financial_transactions").select("*").in("case_id", caseIds).order("transaction_date", { ascending: false });
-  if (error) throw new Error("Não foi possível carregar os lançamentos financeiros.");
-  for (const row of (data ?? []) as TransactionRow[]) {
-    const item = mapTransaction(row);
-    grouped.set(item.caseId, [...(grouped.get(item.caseId) ?? []), item]);
+  // Avoid PostgREST's row limit and overly long URLs as the shared ledger grows.
+  for (let offset = 0; offset < caseIds.length; offset += 100) {
+    const ids = caseIds.slice(offset, offset + 100);
+    for (let start = 0; ; start += 500) {
+      const { data, error } = await client.from("registration_financial_transactions").select("*")
+        .in("case_id", ids).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).order("id").range(start, start + 499);
+      if (error) throw new Error("Não foi possível carregar os lançamentos financeiros.");
+      for (const row of (data ?? []) as TransactionRow[]) {
+        const item = mapTransaction(row);
+        const entries = grouped.get(item.caseId) ?? [];
+        entries.push(item);
+        grouped.set(item.caseId, entries);
+      }
+      if (!data || data.length < 500) break;
+    }
   }
   return grouped;
 }
 
 export async function listMyFinancialCases(filters: RegistrationFinancialListFilters): Promise<RegistrationFinancialListResult> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
+  await getAuthenticatedUserId();
   const from = (filters.page - 1) * filters.pageSize;
-  let query = client.from("registration_financial_cases").select("*", { count: "exact" }).eq("owner_id", ownerId);
+  let query = client.from("registration_financial_cases").select("*", { count: "exact" });
   if (filters.archive === "ACTIVE") query = query.is("archived_at", null);
   if (filters.archive === "ARCHIVED") query = query.not("archived_at", "is", null);
   if (filters.operationMode !== "ALL") query = query.eq("operation_mode", filters.operationMode);
@@ -143,8 +153,8 @@ export async function listMyFinancialCases(filters: RegistrationFinancialListFil
 
 export async function listMyFinancialCasesForExport(filters: RegistrationFinancialListFilters): Promise<RegistrationFinancialCaseWithMetrics[]> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  let query = client.from("registration_financial_cases").select("*").eq("owner_id", ownerId);
+  await getAuthenticatedUserId();
+  let query = client.from("registration_financial_cases").select("*");
   if (filters.archive === "ACTIVE") query = query.is("archived_at", null);
   if (filters.archive === "ARCHIVED") query = query.not("archived_at", "is", null);
   if (filters.operationMode !== "ALL") query = query.eq("operation_mode", filters.operationMode);
@@ -164,8 +174,8 @@ export async function listMyFinancialCasesForExport(filters: RegistrationFinanci
 
 export async function getMyFinancialDashboard(): Promise<RegistrationFinancialDashboard> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_cases").select("*").eq("owner_id", ownerId).is("archived_at", null);
+  await getAuthenticatedUserId();
+  const { data, error } = await client.from("registration_financial_cases").select("*").is("archived_at", null);
   if (error) throw new Error("Não foi possível carregar o resumo financeiro.");
   const cases = ((data ?? []) as CaseRow[]).map(mapCase);
   const grouped = await transactionsForCases(cases.map((item) => item.id));
@@ -174,8 +184,8 @@ export async function getMyFinancialDashboard(): Promise<RegistrationFinancialDa
 
 export async function getMyFinancialCaseById(id: string): Promise<RegistrationFinancialCaseDetail> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_cases").select("*").eq("id", id).eq("owner_id", ownerId).maybeSingle();
+  await getAuthenticatedUserId();
+  const { data, error } = await client.from("registration_financial_cases").select("*").eq("id", id).maybeSingle();
   if (error || !data) throw new Error("Balancete não encontrado ou indisponível para esta conta.");
   const financialCase = mapCase(data as CaseRow);
   const transactions = await listFinancialTransactions(id);
@@ -196,9 +206,9 @@ export async function createFinancialCase(input: RegistrationFinancialCaseInput)
  */
 export async function updateFinancialCase(id: string, input: RegistrationFinancialCaseInput, expectedUpdatedAt: string): Promise<RegistrationFinancialCase> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
+  await getAuthenticatedUserId();
   const { data, error } = await client.from("registration_financial_cases").update(casePayload(input))
-    .eq("id", id).eq("owner_id", ownerId).eq("updated_at", expectedUpdatedAt).select("*").maybeSingle();
+    .eq("id", id).eq("updated_at", expectedUpdatedAt).select("*").maybeSingle();
   if (error) throw new Error("Não foi possível salvar o processo.");
   if (!data) throw new RegistrationCaseConflictError();
   return mapCase(data as CaseRow);
@@ -220,7 +230,7 @@ export type RegistrationOperationalCasePatch = Partial<Pick<RegistrationFinancia
 
 export async function updateFinancialCaseFields(id: string, patch: RegistrationOperationalCasePatch): Promise<void> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
+  await getAuthenticatedUserId();
   const columnMap: Record<keyof RegistrationOperationalCasePatch, string> = {
     iqStatus: "iq_status", paymentStatus: "payment_status", collectionStatus: "collection_status", itbiPaymentStatus: "itbi_payment_status",
     registryCostsPaymentStatus: "registry_costs_payment_status", sellerPaymentStatus: "seller_payment_status", operationalStatus: "operational_status",
@@ -232,16 +242,21 @@ export async function updateFinancialCaseFields(id: string, patch: RegistrationO
   for (const [key, value] of Object.entries(patch) as Array<[keyof RegistrationOperationalCasePatch, RegistrationOperationalCasePatch[keyof RegistrationOperationalCasePatch]]>) {
     payload[columnMap[key]] = value === "" ? null : value ?? null;
   }
-  const { error } = await client.from("registration_financial_cases").update(payload).eq("id", id).eq("owner_id", ownerId);
+  const { error } = await client.from("registration_financial_cases").update(payload).eq("id", id).select("id").single();
   if (error) throw new Error("Não foi possível salvar a alteração. O valor anterior foi restaurado.");
 }
 
 export async function listMyFinancialWorkspaceData(): Promise<{ records: RegistrationFinancialCaseWithMetrics[]; transactions: RegistrationFinancialTransaction[] }> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_cases").select("*").eq("owner_id", ownerId).order("updated_at", { ascending: false });
-  if (error) throw new Error("Não foi possível carregar os processos cartoriais.");
-  const cases = ((data ?? []) as CaseRow[]).map(mapCase);
+  await getAuthenticatedUserId();
+  const cases: RegistrationFinancialCase[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await client.from("registration_financial_cases").select("*")
+      .order("updated_at", { ascending: false }).order("id").range(start, start + 499);
+    if (error) throw new Error("Não foi possível carregar os processos cartoriais.");
+    cases.push(...((data ?? []) as CaseRow[]).map(mapCase));
+    if (!data || data.length < 500) break;
+  }
   const grouped = await transactionsForCases(cases.map((item) => item.id));
   const transactions = [...grouped.values()].flat();
   return { records: cases.map((financialCase) => ({ financialCase, metrics: calculateRegistrationFinancialMetrics(financialCase, grouped.get(financialCase.id) ?? []) })), transactions };
@@ -281,8 +296,8 @@ export async function voidFinancialTransaction(id: string, reason: string): Prom
 
 async function updateCaseTimestamp(id: string, values: { archived_at?: string | null; financial_finalized_at?: string | null }) {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { error } = await client.from("registration_financial_cases").update(values).eq("id", id).eq("owner_id", ownerId);
+  await getAuthenticatedUserId();
+  const { error } = await client.from("registration_financial_cases").update(values).eq("id", id).select("id").single();
   if (error) throw new Error("Não foi possível atualizar o balancete.");
 }
 
@@ -292,11 +307,8 @@ export const finalizeFinancialCase = (id: string) => updateCaseTimestamp(id, { f
 export const reopenFinancialCase = (id: string) => updateCaseTimestamp(id, { financial_finalized_at: null });
 
 export async function listFinancialTransactions(caseId: string): Promise<RegistrationFinancialTransaction[]> {
-  const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_transactions").select("*").eq("case_id", caseId).eq("owner_id", ownerId).order("transaction_date", { ascending: false }).order("created_at", { ascending: false });
-  if (error) throw new Error("Não foi possível carregar os lançamentos financeiros.");
-  return ((data ?? []) as TransactionRow[]).map(mapTransaction);
+  await getAuthenticatedUserId();
+  return (await transactionsForCases([caseId])).get(caseId) ?? [];
 }
 
 export async function createFinancialTransaction(caseId: string, input: RegistrationFinancialTransactionInput): Promise<void> {
@@ -308,7 +320,7 @@ export async function createFinancialTransaction(caseId: string, input: Registra
 
 export async function updateFinancialTransaction(id: string, input: RegistrationFinancialTransactionInput): Promise<void> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const { error } = await client.from("registration_financial_transactions").update(transactionPayload(input)).eq("id", id).eq("owner_id", ownerId);
+  await getAuthenticatedUserId();
+  const { error } = await client.from("registration_financial_transactions").update(transactionPayload(input)).eq("id", id).select("id").single();
   if (error) throw new Error("Não foi possível atualizar o lançamento.");
 }
