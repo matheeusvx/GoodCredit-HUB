@@ -27,8 +27,7 @@ export function ComplianceProgressSummary({ summary }: Props) {
     <section className="surface p-5 sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="eyebrow">Progresso geral</p>
-          <h2 className="mt-2 text-lg font-bold text-ink">
+          <h2 className="text-lg font-bold text-ink">
             {summary.completed} de {summary.total} verificações concluídas
           </h2>
         </div>

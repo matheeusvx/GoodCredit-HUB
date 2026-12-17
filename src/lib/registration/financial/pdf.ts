@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import { REGISTRATION_FINANCIAL_MODE_LABELS, REGISTRATION_FINANCIAL_STATUS_LABELS, REGISTRATION_TRANSACTION_LABELS } from "./constants";
 import { formatCentsBRL } from "./money";
+import { formatDateBR } from "./dates";
 import type { RegistrationFinancialCaseDetail } from "../../../types/registrationFinancial";
 
 function filename(value: string) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "cliente"; }
@@ -53,7 +54,7 @@ export async function generateRegistrationFinancialPdf(detail: RegistrationFinan
   line(`ITBI operacional: ${formatCentsBRL(detail.financialCase.itbiAmountCents)} | Custas operacionais: ${formatCentsBRL(detail.financialCase.registryCostsCents)} | Protocolo: ${detail.financialCase.protocolReference || "Não informado"}`);
   y += 3; line("Histórico de lançamentos", 13, true);
   if (detail.transactions.length === 0) line("Nenhum lançamento registrado.");
-  detail.transactions.forEach((item) => line(`${new Date(`${item.transactionDate}T12:00:00`).toLocaleDateString("pt-BR")} | ${REGISTRATION_TRANSACTION_LABELS[item.transactionType]} | ${formatCentsBRL(item.amountCents)} | ${item.description || item.category || "Sem descrição"}${item.depositBank ? " | Banco da assessoria: " + item.depositBank : ""}`));
+  detail.transactions.forEach((item) => line(`${formatDateBR(item.transactionDate)} | ${REGISTRATION_TRANSACTION_LABELS[item.transactionType]} | ${formatCentsBRL(item.amountCents)} | ${item.description || item.category || "Sem descrição"}${item.depositBank ? " | Banco da assessoria: " + item.depositBank : ""}${item.voidedAt ? ` | CANCELADO: ${item.voidReason || "sem motivo"}` : ""}`));
   y += 4; pdf.setTextColor(71, 85, 105); line("Este balancete é um controle operacional interno da GoodCredit. Os valores devem ser conferidos com os comprovantes e documentos oficiais do processo.", 9);
   line(`Gerado em ${new Date().toLocaleString("pt-BR")}.`, 8);
   pdf.save(`balancete-cartorial-${filename(detail.financialCase.clientName)}.pdf`);

@@ -1,4 +1,3 @@
-import type { CollectionReceipt } from "../lib/registration/financial/collection";
 import { requireSupabase } from "../lib/supabase";
 import { calculateRegistrationDashboard, calculateRegistrationFinancialMetrics } from "../lib/registration/financial/calculations";
 import type {
@@ -32,7 +31,13 @@ type TransactionRow = {
   customer_interest_cents: number; customer_total_paid_cents: number; adjustment_direction: RegistrationFinancialTransaction["adjustmentDirection"];
   deposit_bank: string | null; payment_method: string | null; installments: number | null; installment_amount_cents: number | null; card_brand: string | null;
   beneficiary: string | null; reference_number: string | null; description: string | null; notes: string | null; created_at: string; updated_at: string;
+  voided_at?: string | null; void_reason?: string | null;
 };
+
+/** The case changed elsewhere (another tab or person) after this screen loaded it. */
+export class RegistrationCaseConflictError extends Error {
+  constructor() { super("Este processo foi alterado em outra aba. Recarregue para ver a versão atual."); }
+}
 
 function mapCase(row: CaseRow): RegistrationFinancialCase {
   return {
@@ -59,7 +64,7 @@ function mapTransaction(row: TransactionRow): RegistrationFinancialTransaction {
     customerTotalPaidCents: Number(row.customer_total_paid_cents), adjustmentDirection: row.adjustment_direction, depositBank: row.deposit_bank ?? "", paymentMethod: row.payment_method ?? "",
     installments: row.installments, installmentAmountCents: row.installment_amount_cents === null ? null : Number(row.installment_amount_cents),
     cardBrand: row.card_brand ?? "", beneficiary: row.beneficiary ?? "", referenceNumber: row.reference_number ?? "", description: row.description ?? "",
-    notes: row.notes ?? "", createdAt: row.created_at, updatedAt: row.updated_at
+    notes: row.notes ?? "", voidedAt: row.voided_at ?? null, voidReason: row.void_reason ?? "", createdAt: row.created_at, updatedAt: row.updated_at
   };
 }
 
@@ -70,14 +75,13 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id;
 }
 
-function casePayload(input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt) {
+function casePayload(input: RegistrationFinancialCaseInput) {
   return {
-    ...(receipt && { last_collection_receipt: receipt }),
     client_name: input.clientName.trim(), process_reference: input.processReference.trim() || null, registry_office: input.registryOffice.trim() || null,
     agreed_total_cents: input.agreedTotalCents ?? 0, payer_name: input.payerName?.trim() || null,
     city: input.city.trim() || null, operation_mode: input.operationMode, advisory_fee_expected_cents: input.advisoryFeeExpectedCents,
     signing_date: input.signingDate || null, referral_source: input.referralSource.trim() || null, bank_branch: input.bankBranch.trim() || null,
-    iq_status: input.iqStatus, payment_status: receipt && (!input.paymentStatus || ["NO_PAYMENT", "TO_CHARGE"].includes(input.paymentStatus)) ? (receipt.costs ? "FULL_PAYMENT" : "ADVISORY_ONLY") : input.paymentStatus, collection_status: input.collectionStatus,
+    iq_status: input.iqStatus, payment_status: input.paymentStatus, collection_status: input.collectionStatus,
     itbi_amount_cents: input.itbiAmountCents, itbi_payment_status: input.itbiPaymentStatus, protocol_reference: input.protocolReference.trim() || null,
     registry_costs_cents: input.registryCostsCents, registry_costs_payment_status: input.registryCostsPaymentStatus,
     operational_status: input.operationalStatus.trim(), bank_delivery_date: input.bankDeliveryDate || null,
@@ -178,19 +182,34 @@ export async function getMyFinancialCaseById(id: string): Promise<RegistrationFi
   return { financialCase, transactions, metrics: calculateRegistrationFinancialMetrics(financialCase, transactions) };
 }
 
-export async function createFinancialCase(input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt): Promise<string> {
+export async function createFinancialCase(input: RegistrationFinancialCaseInput): Promise<string> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_cases").insert({ ...casePayload(input, receipt), owner_id: ownerId }).select("id").single();
-  if (error || !data) throw new Error("Não foi possível criar o balancete.");
+  const { data, error } = await client.from("registration_financial_cases").insert({ ...casePayload(input), owner_id: ownerId }).select("id").single();
+  if (error || !data) throw new Error("Não foi possível criar o processo.");
   return String(data.id);
 }
 
-export async function updateFinancialCase(id: string, input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt): Promise<void> {
+/**
+ * Saves the case only if nobody changed it since `expectedUpdatedAt`.
+ * Returns the saved case, whose updatedAt is the version for the next save.
+ */
+export async function updateFinancialCase(id: string, input: RegistrationFinancialCaseInput, expectedUpdatedAt: string): Promise<RegistrationFinancialCase> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
-  const { error } = await client.from("registration_financial_cases").update(casePayload(input, receipt)).eq("id", id).eq("owner_id", ownerId);
-  if (error) throw new Error("Não foi possível salvar o balancete.");
+  const { data, error } = await client.from("registration_financial_cases").update(casePayload(input))
+    .eq("id", id).eq("owner_id", ownerId).eq("updated_at", expectedUpdatedAt).select("*").maybeSingle();
+  if (error) throw new Error("Não foi possível salvar o processo.");
+  if (!data) throw new RegistrationCaseConflictError();
+  return mapCase(data as CaseRow);
+}
+
+export async function deleteFinancialCase(id: string, expectedUpdatedAt: string): Promise<void> {
+  const { data, error } = await requireSupabase().rpc("delete_registration_financial_case", {
+    p_case_id: id, p_expected_updated_at: expectedUpdatedAt
+  });
+  if (error) throw new Error("Não foi possível confirmar a exclusão. Atualize a lista antes de tentar novamente.");
+  if (data !== true) throw new Error("O processo foi alterado ou não está mais disponível. Atualize a página e confira os dados.");
 }
 
 export type RegistrationOperationalCasePatch = Partial<Pick<RegistrationFinancialCase,
@@ -199,7 +218,7 @@ export type RegistrationOperationalCasePatch = Partial<Pick<RegistrationFinancia
   "protocolReference" | "itbiAmountCents" | "registryCostsCents" | "bankDeliveryDate" | "sellerPaymentDate" | "operationMode"
 >>;
 
-export async function updateFinancialCaseFields(id: string, patch: RegistrationOperationalCasePatch, receipt?: CollectionReceipt): Promise<void> {
+export async function updateFinancialCaseFields(id: string, patch: RegistrationOperationalCasePatch): Promise<void> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
   const columnMap: Record<keyof RegistrationOperationalCasePatch, string> = {
@@ -213,7 +232,7 @@ export async function updateFinancialCaseFields(id: string, patch: RegistrationO
   for (const [key, value] of Object.entries(patch) as Array<[keyof RegistrationOperationalCasePatch, RegistrationOperationalCasePatch[keyof RegistrationOperationalCasePatch]]>) {
     payload[columnMap[key]] = value === "" ? null : value ?? null;
   }
-  const { error } = await client.from("registration_financial_cases").update(receipt ? { ...payload, last_collection_receipt: receipt } : payload).eq("id", id).eq("owner_id", ownerId);
+  const { error } = await client.from("registration_financial_cases").update(payload).eq("id", id).eq("owner_id", ownerId);
   if (error) throw new Error("Não foi possível salvar a alteração. O valor anterior foi restaurado.");
 }
 
@@ -243,26 +262,21 @@ export async function registerOperationalPayment(params: {
   amountCents: number; date: string; paymentMethod: string; reference: string; notes: string;
 }): Promise<void> {
   const client = requireSupabase();
-  const ownerId = await getAuthenticatedUserId();
-  const autoReference = params.target === "ITBI" ? "AUTO:ITBI" : "AUTO:REGISTRY_FEES";
-  const { data: existing, error: lookupError } = await client.from("registration_financial_transactions").select("id").eq("case_id", params.caseId).eq("owner_id", ownerId).eq("reference_number", autoReference).maybeSingle();
-  if (lookupError) throw new Error("Não foi possível conferir o pagamento operacional existente.");
-  const statusColumn = params.target === "ITBI" ? "itbi_payment_status" : "registry_costs_payment_status";
-  const amountColumn = params.target === "ITBI" ? "itbi_amount_cents" : "registry_costs_cents";
-  const status = params.payer === "GOODCREDIT" ? "PAID_BY_GOODCREDIT" : "PAID_BY_CLIENT";
-  const transaction = {
-    transaction_type: params.payer === "GOODCREDIT" ? "EXPENSE" : "DIRECT_CUSTOMER_PAYMENT",
-    category: params.target === "ITBI" ? "ITBI" : "Custas cartorárias", transaction_date: params.date, amount_cents: params.amountCents,
-    advisory_allocation_cents: 0, cost_allocation_cents: 0, customer_interest_cents: 0, customer_total_paid_cents: 0,
-    adjustment_direction: null, payment_method: params.paymentMethod || null, reference_number: autoReference,
-    description: params.reference || null, notes: params.notes || null
-  };
-  const transactionResult = existing
-    ? await client.from("registration_financial_transactions").update(transaction).eq("id", existing.id).eq("owner_id", ownerId)
-    : await client.from("registration_financial_transactions").insert({ case_id: params.caseId, owner_id: ownerId, ...transaction });
-  if (transactionResult.error) throw new Error("Não foi possível registrar o pagamento operacional.");
-  const { error: caseError } = await client.from("registration_financial_cases").update({ [statusColumn]: status, [amountColumn]: params.amountCents }).eq("id", params.caseId).eq("owner_id", ownerId);
-  if (caseError) throw new Error("O pagamento foi registrado, mas o status do processo precisa ser revisado.");
+  await getAuthenticatedUserId();
+  // One database transaction: the entry, the amount and the status never disagree.
+  const { error } = await client.rpc("register_registration_operational_payment", {
+    p_case_id: params.caseId, p_target: params.target, p_payer: params.payer, p_amount_cents: params.amountCents,
+    p_date: params.date, p_payment_method: params.paymentMethod, p_description: params.reference, p_notes: params.notes
+  });
+  if (error) throw new Error("Não foi possível registrar o pagamento. Confira se o processo está aberto.");
+}
+
+/** Cancels an entry. It stays in the history, struck through, and stops counting. */
+export async function voidFinancialTransaction(id: string, reason: string): Promise<void> {
+  const client = requireSupabase();
+  await getAuthenticatedUserId();
+  const { error } = await client.rpc("void_registration_transaction", { p_transaction_id: id, p_reason: reason.trim() });
+  if (error) throw new Error("Não foi possível cancelar o lançamento. Confira se o processo está aberto.");
 }
 
 async function updateCaseTimestamp(id: string, values: { archived_at?: string | null; financial_finalized_at?: string | null }) {

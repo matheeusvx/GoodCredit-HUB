@@ -123,9 +123,8 @@ export function SaoPauloItbiForm({
   return (
     <section className="surface p-5 sm:p-6" aria-labelledby="sp-itbi-form-title">
       <div className="border-b border-slate-100 pb-4">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-600">São Paulo/SP · regra 2026</p>
-        <h3 id="sp-itbi-form-title" className="mt-1 text-lg font-bold text-ink">Dados da operação</h3>
-        <p className="mt-1 text-sm leading-6 text-slate-500">A base será o maior valor entre a transação e o Valor Venal de Referência.</p>
+        <h3 id="sp-itbi-form-title" className="text-lg font-bold text-ink">Dados da operação</h3>
+        <p className="mt-1 text-sm leading-6 text-slate-500">Regra de São Paulo de 2026. A base será o maior valor entre a transação e o Valor Venal de Referência.</p>
       </div>
 
       <div className="mt-5 grid items-stretch gap-5 md:grid-cols-2">

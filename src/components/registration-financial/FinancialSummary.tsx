@@ -1,31 +1,43 @@
-import { AlertTriangle, BadgeDollarSign, CircleDollarSign, ReceiptText, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
+import { DERIVED_COLLECTION_LABELS } from "../../lib/registration/financial/collectionStatus";
 import { REGISTRATION_FINANCIAL_STATUS_LABELS } from "../../lib/registration/financial/constants";
 import { formatCentsBRL } from "../../lib/registration/financial/money";
-import type { RegistrationFinancialMetrics } from "../../types/registrationFinancial";
+import type { RegistrationDerivedCollectionStatus, RegistrationFinancialMetrics } from "../../types/registrationFinancial";
 
-export function FinancialSummary({ metrics }: { metrics: RegistrationFinancialMetrics }) {
-  const items = [
-    { label: "Assessoria recebida", value: metrics.advisoryReceivedCents, icon: BadgeDollarSign, tone: "text-goodgreen-700" },
-    { label: "Assessoria pendente", value: metrics.advisoryPendingCents, icon: ReceiptText, tone: "text-amber-700" },
-    { label: "Recursos para custas", value: metrics.costFundsReceivedCents, icon: Wallet, tone: "text-sky-700" },
-    { label: "Despesas GoodCredit", value: metrics.goodCreditExpensesCents, icon: CircleDollarSign, tone: "text-slate-700" },
-    { label: "Saldo disponível", value: metrics.availableBalanceCents, icon: Wallet, tone: "text-goodgreen-700" },
-    { label: "Complemento necessário", value: metrics.complementRequiredCents, icon: AlertTriangle, tone: "text-rose-700" }
-  ];
+/**
+ * The case in one strip. "A receber" leads because it is what the person acts on.
+ * Complement and refund only appear when there is one; colour only marks something to do.
+ */
+export function FinancialSummary({ metrics, collection, action }: { metrics: RegistrationFinancialMetrics; collection: RegistrationDerivedCollectionStatus | null; action?: ReactNode }) {
+  const toReceive = metrics.outstandingTotalCents;
+  const refund = metrics.status === "VALUE_TO_REFUND" ? metrics.availableBalanceCents : 0;
   return (
-    <section className="surface p-5" aria-labelledby="financial-summary-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="financial-summary-title" className="text-lg font-bold text-ink">Resumo financeiro</h2><p className="mt-1 text-sm text-slate-500">Valores calculados a partir dos lançamentos registrados.</p></div>
-        <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-700">{REGISTRATION_FINANCIAL_STATUS_LABELS[metrics.status]}</span>
+    <section aria-label="Resumo do processo" className="surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ink-soft">{REGISTRATION_FINANCIAL_STATUS_LABELS[metrics.status]}</span>
+        {collection && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${collection === "PAID" ? "bg-goodgreen-50 text-goodgreen-800" : collection === "DO_NOT_CHARGE" ? "bg-slate-100 text-ink-soft" : "bg-amber-50 text-amber-900"}`}>{DERIVED_COLLECTION_LABELS[collection]}</span>}
       </div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {items.map(({ label, value, icon: Icon, tone }) => <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 p-4"><div className="flex items-center gap-2 text-xs font-semibold text-slate-500"><Icon className={`h-4 w-4 ${tone}`} />{label}</div><p className={`mt-2 text-lg font-bold ${tone}`}>{formatCentsBRL(value)}</p></div>)}
-      </div>
-      <div className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-3">
-        <p>Pagamentos diretos: <strong className="text-ink">{formatCentsBRL(metrics.directCustomerPaymentsCents)}</strong></p>
-        <p>Juros pagos pelo cliente: <strong className="text-ink">{formatCentsBRL(metrics.customerInterestCents)}</strong></p>
-        <p>Saldo líquido de custas: <strong className="text-ink">{formatCentsBRL(metrics.costBalanceCents)}</strong></p>
+      <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:flex sm:flex-wrap">
+          <Figure label="A receber" value={formatCentsBRL(toReceive)} lead tone={toReceive > 0 ? "amber" : undefined} />
+          <Figure label="Lucro previsto" value={metrics.projectedProfitCents == null ? "—" : formatCentsBRL(metrics.projectedProfitCents)} tone={(metrics.projectedProfitCents ?? 0) < 0 ? "red" : undefined} />
+          <Figure label="Saldo de custas" value={formatCentsBRL(metrics.availableBalanceCents)} />
+          {metrics.plannedExpensesCents > 0 && <Figure label="Custas a pagar" value={formatCentsBRL(metrics.plannedExpensesCents)} />}
+          {metrics.complementRequiredCents > 0 && <Figure label="Pago a mais pela GoodCredit" value={formatCentsBRL(metrics.complementRequiredCents)} tone="red" />}
+          {refund > 0 && <Figure label="A devolver ao cliente" value={formatCentsBRL(refund)} tone="amber" />}
+        </dl>
+        {action}
       </div>
     </section>
+  );
+}
+
+function Figure({ label, value, lead = false, tone }: { label: string; value: string; lead?: boolean; tone?: "amber" | "red" }) {
+  const color = tone === "red" ? "text-rose-700" : tone === "amber" && lead ? "text-amber-800" : "text-ink";
+  return (
+    <div className="min-w-0">
+      <dt className="text-[13px] text-ink-muted">{label}</dt>
+      <dd className={`mt-0.5 font-semibold tabular-nums ${lead ? "text-2xl" : "text-lg"} ${color}`}>{value}</dd>
+    </div>
   );
 }

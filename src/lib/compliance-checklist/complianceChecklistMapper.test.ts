@@ -70,7 +70,7 @@ describe("complianceChecklistMapper", () => {
       COMPLIANCE_CHECKLIST_ITEMS.map((item) => item.id)
     );
     expect(detail.state.items.at(-1)).toMatchObject({
-      itemId: "disqualifying-property-irpf",
+      itemId: "valid-appraisal-report",
       status: "PENDING",
       observation: ""
     });

@@ -1,4 +1,3 @@
-import { AlertTriangle, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import {
   COMPLIANCE_STATUS_LABELS
 } from "../../data/complianceChecklistItems";
@@ -8,7 +7,6 @@ import {
   ComplianceChecklistStatus
 } from "../../types/complianceChecklist";
 import { ComplianceObservationEditor } from "./ComplianceObservationEditor";
-import { COMPLIANCE_CHECKLIST_ICONS } from "./complianceChecklistIcons";
 
 interface Props {
   definition: ComplianceChecklistItemDefinition;
@@ -36,7 +34,6 @@ export function ComplianceChecklistItem({
   onObservationToggle,
   onObservationRemove
 }: Props) {
-  const Icon = COMPLIANCE_CHECKLIST_ICONS[definition.icon];
   const hasObservation = Boolean(item.observation.trim());
 
   return (
@@ -56,9 +53,6 @@ export function ComplianceChecklistItem({
             aria-label={`Marcar ${definition.label} como conforme`}
             className="h-5 w-5 rounded border-slate-300 text-goodgreen-600 focus:ring-goodgreen-500"
           />
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-            <Icon className="h-5 w-5" />
-          </span>
         </label>
 
         <div className="min-w-0">
@@ -76,7 +70,6 @@ export function ComplianceChecklistItem({
             </span>
             {hasObservation && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-goodblue-700">
-                <MessageSquareText className="h-3.5 w-3.5" />
                 Observação registrada
               </span>
             )}
@@ -108,20 +101,14 @@ export function ComplianceChecklistItem({
           onClick={onObservationToggle}
           aria-expanded={observationOpen}
           aria-label={`${hasObservation ? "Editar" : "Adicionar"} observação em ${definition.label}`}
-          className="btn-muted min-h-11 justify-center whitespace-nowrap"
+          className="btn-muted h-11 justify-center whitespace-nowrap lg:self-end"
         >
-          {hasObservation ? (
-            <MessageSquareText className="h-4 w-4" />
-          ) : (
-            <MessageSquarePlus className="h-4 w-4" />
-          )}
           {hasObservation ? "Editar observação" : "Adicionar observação"}
         </button>
       </div>
 
       {item.status === "HAS_ISSUE" && !hasObservation && (
         <div className="flex items-start gap-2 border-t border-amber-100 bg-amber-50 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 sm:px-5">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           Registre uma observação explicando a pendência.
         </div>
       )}

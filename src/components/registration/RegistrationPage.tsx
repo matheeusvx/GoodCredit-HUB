@@ -56,8 +56,8 @@ export function RegistrationPage() {
 
       <main className="mx-auto flex max-w-[1500px] flex-col gap-6 px-4 py-6 sm:px-6 xl:px-8">
         {route.type === "TOOLS" && <div className="flex w-full justify-center"><RegistrationToolSelector value={tool} onChange={changeTool} /></div>}
-        {route.type === "NEW_BALANCE" ? <RegistrationFinancialEditorPage caseId={null} />
-          : route.type === "EDIT_BALANCE" ? <RegistrationFinancialEditorPage caseId={route.id} />
+        {route.type === "NEW_BALANCE" ? <RegistrationFinancialListPage creating />
+          : route.type === "EDIT_BALANCE" ? <RegistrationFinancialEditorPage key={route.id} caseId={route.id} />
           : tool === "ITBI" ? <ItbiSimulation />
           : <div id="registration-balance-panel" role="tabpanel" aria-labelledby="registration-tab-cartorial_balance"><RegistrationFinancialListPage /></div>}
       </main>

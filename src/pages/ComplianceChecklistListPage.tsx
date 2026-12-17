@@ -48,7 +48,7 @@ export const DEFAULT_COMPLIANCE_LIST_FILTERS: Filters = {
 };
 
 export function ComplianceChecklistListPage() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const [filters, setFilters] = useState(DEFAULT_COMPLIANCE_LIST_FILTERS);
   const { records, metrics, analysts, total, loading, error, refresh } =
     useComplianceChecklists(filters);
@@ -175,11 +175,9 @@ export function ComplianceChecklistListPage() {
   return (
     <div className="min-h-screen bg-slate-100">
       <ComplianceChecklistListHeader
-        userLabel={user?.email ?? "Usuário autenticado"}
         refreshing={loading}
         onNew={() => navigateComplianceChecklist("/checklist-conformidade/novo")}
         onRefresh={refresh}
-        onSignOut={() => void signOut()}
       />
       <main className="mx-auto flex max-w-[1700px] flex-col gap-5 px-4 py-6 sm:px-6 xl:px-8">
         <div aria-live="polite">

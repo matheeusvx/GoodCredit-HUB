@@ -1,6 +1,6 @@
-import { collectionReceipt } from "./collection";
+import { suggestReceipt } from "./collection";
 import { describe, expect, it } from "vitest";
-import { calculateRegistrationDashboard, calculateRegistrationFinancialMetrics } from "./calculations";
+import { calculateRegistrationDashboard, calculateRegistrationFinancialMetrics, canChangeOperationMode } from "./calculations";
 import type { RegistrationFinancialCase, RegistrationFinancialTransaction } from "../../../types/registrationFinancial";
 
 function financialCase(patch: Partial<RegistrationFinancialCase> = {}): RegistrationFinancialCase {
@@ -21,7 +21,6 @@ describe("cálculos do Balancete Cartorial", () => {
     const planned = calculateRegistrationFinancialMetrics(item, []);
     expect(planned).toMatchObject({ plannedExpensesCents: 504_083, projectedProfitCents: 659_917,
       cashResultCents: 0, outstandingTotalCents: 1_164_000 });
-    expect(collectionReceipt(item, planned)).toBeNull();
     const expenses = [
       transaction("EXPENSE", 271_875, { category: "ITBI" }),
       transaction("EXPENSE", 232_208, { category: "Custas cartorárias" })
@@ -29,14 +28,15 @@ describe("cálculos do Balancete Cartorial", () => {
     const paid = calculateRegistrationFinancialMetrics(item, expenses);
     expect(paid).toMatchObject({ plannedExpensesCents: 0, projectedProfitCents: 659_917,
       cashResultCents: -504_083, outstandingTotalCents: 1_164_000 });
-    const confirmed = financialCase({ ...item, collectionStatus: "ALREADY_PAID", paymentStatus: "FULL_PAYMENT",
+    const confirmed = financialCase({ ...item, paymentStatus: "FULL_PAYMENT",
       itbiPaymentStatus: "PAID_BY_GOODCREDIT", registryCostsPaymentStatus: "PAID_BY_GOODCREDIT" });
-    const receipt = collectionReceipt(confirmed, paid);
-    expect(receipt).toMatchObject({ advisory: 200_000, costs: 964_000 });
-    const result = calculateRegistrationFinancialMetrics({...confirmed, financialFinalizedAt: "2026-12-17"}, expenses, receipt);
+    const receipt = suggestReceipt(confirmed, paid);
+    expect(receipt).toEqual({ advisory: 200_000, costs: 964_000 });
+    const income = transaction("INCOME", 1_164_000, { advisoryAllocationCents: receipt.advisory, costAllocationCents: receipt.costs });
+    const result = calculateRegistrationFinancialMetrics({...confirmed, financialFinalizedAt: "2026-12-17"}, [...expenses, income]);
     expect(result).toMatchObject({ cashResultCents: 659_917, projectedProfitCents: 659_917,
       outstandingTotalCents: 0, status: "CONCILIATED" });
-    expect(collectionReceipt(confirmed, result)).toBeNull();
+    expect(suggestReceipt(confirmed, result)).toEqual({ advisory: 0, costs: 0 });
   });
 
   it("exclui pagamentos diretos e permite prejuízo", () => {
@@ -47,25 +47,56 @@ describe("cálculos do Balancete Cartorial", () => {
     expect(result.cashResultCents).toBe(0);
   });
 
-  it("mostra a prévia de Já Pago e desconta entradas já lançadas", () => {
-    const item = financialCase({ collectionStatus: "ALREADY_PAID", paymentStatus: "NO_PAYMENT" });
+  it("sugere o recebimento da assessoria e zera a sugestão depois de lançado", () => {
+    const item = financialCase({ paymentStatus: "NO_PAYMENT" });
     const posted = calculateRegistrationFinancialMetrics(item, []);
-    const receipt = collectionReceipt(item, posted);
-    expect(receipt).toMatchObject({ advisory: 200000, costs: 0 });
-    const preview = calculateRegistrationFinancialMetrics(item, [], receipt);
-    expect(preview).toMatchObject({ advisoryReceivedCents: 200000, advisoryPendingCents: 0, customerTotalPaidCents: 200000, status: "ADVISORY_RECEIVED" });
-    expect(collectionReceipt(item, preview)).toBeNull();
-    expect(collectionReceipt({ ...item, collectionStatus: "TO_CHARGE" }, posted)).toBeNull();
+    const receipt = suggestReceipt(item, posted);
+    expect(receipt).toEqual({ advisory: 200000, costs: 0 });
+    const after = calculateRegistrationFinancialMetrics(item, [transaction("INCOME", 200000, { advisoryAllocationCents: 200000 })]);
+    expect(after).toMatchObject({ advisoryReceivedCents: 200000, advisoryPendingCents: 0, outstandingTotalCents: 0, customerTotalPaidCents: 200000, status: "ADVISORY_RECEIVED" });
+    expect(suggestReceipt(item, after)).toEqual({ advisory: 0, costs: 0 });
   });
 
-  it("completa apenas a diferença do pagamento total, sem incluir ITBI pago diretamente", () => {
-    const item = financialCase({ collectionStatus: "ALREADY_PAID", paymentStatus: "FULL_PAYMENT",
+  it("cobra assessoria e custas que faltam no pagamento total, sem incluir ITBI pago diretamente", () => {
+    const item = financialCase({ paymentStatus: "FULL_PAYMENT",
       itbiPaymentStatus: "PAID_BY_CLIENT", itbiAmountCents: 90000, registryCostsCents: 40000 });
     const posted = calculateRegistrationFinancialMetrics(item, [
       transaction("INCOME", 60000, { advisoryAllocationCents: 50000, costAllocationCents: 10000 })
     ]);
-    expect(collectionReceipt(item, posted)).toMatchObject({ advisory: 150000, costs: 30000 });
-    expect(collectionReceipt({ ...item, operationMode: "ADVISORY_ONLY" }, posted)?.costs).toBe(0);
+    expect(posted.outstandingTotalCents).toBe(180000);
+    expect(suggestReceipt(item, posted)).toEqual({ advisory: 150000, costs: 30000 });
+    const advisoryOnly = { ...item, operationMode: "ADVISORY_ONLY" as const };
+    expect(suggestReceipt(advisoryOnly, calculateRegistrationFinancialMetrics(advisoryOnly, []))).toEqual({ advisory: 200000, costs: 0 });
+  });
+
+  it("não considera pago o processo de pagamento total que só recebeu a assessoria", () => {
+    const item = financialCase({ itbiAmountCents: 50000, itbiPaymentStatus: "DUE_BY_GOODCREDIT" });
+    const metrics = calculateRegistrationFinancialMetrics(item, [transaction("INCOME", 200000, { advisoryAllocationCents: 200000 })]);
+    expect(metrics.outstandingTotalCents).toBe(50000);
+    expect(metrics.status).toBe("PARTIAL_PAYMENT");
+  });
+
+  it("ignora lançamentos cancelados em todos os totais", () => {
+    const item = financialCase();
+    const metrics = calculateRegistrationFinancialMetrics(item, [
+      transaction("INCOME", 200000, { advisoryAllocationCents: 200000, voidedAt: "2026-08-01T00:00:00Z", voidReason: "duplicado" }),
+      transaction("EXPENSE", 1000, { voidedAt: "2026-08-01T00:00:00Z", voidReason: "errado" })
+    ]);
+    expect(metrics).toMatchObject({ advisoryReceivedCents: 0, goodCreditExpensesCents: 0, outstandingTotalCents: 200000, status: "AWAITING_PAYMENT" });
+  });
+
+  it("reconhece despesa manual de custas com outro nome como paga", () => {
+    const item = financialCase({ registryCostsCents: 30000, registryCostsPaymentStatus: "DUE_BY_GOODCREDIT" });
+    const metrics = calculateRegistrationFinancialMetrics(item, [transaction("EXPENSE", 30000, { category: "Custas do cartório" })]);
+    expect(metrics.plannedExpensesCents).toBe(0);
+  });
+
+  it("só bloqueia Somente assessoria quando já entrou dinheiro para custas", () => {
+    const costMoney = transaction("INCOME", 300000, { advisoryAllocationCents: 200000, costAllocationCents: 100000 });
+    expect(canChangeOperationMode([costMoney], "ADVISORY_ONLY").allowed).toBe(false);
+    expect(canChangeOperationMode([{ ...costMoney, voidedAt: "2026-08-01", voidReason: "erro" }], "ADVISORY_ONLY").allowed).toBe(true);
+    expect(canChangeOperationMode([transaction("INCOME", 200000, { advisoryAllocationCents: 200000 })], "ADVISORY_ONLY").allowed).toBe(true);
+    expect(canChangeOperationMode([costMoney], "FULL_PAYMENT_TO_GOODCREDIT").allowed).toBe(true);
   });
 
   it("separa assessoria e recursos para custas em centavos", () => {
@@ -120,5 +151,24 @@ describe("cálculos do Balancete Cartorial", () => {
     ]);
     expect(dashboard.activeCases).toBe(1);
     expect(dashboard.pendingAdvisoryCents).toBe(200_000);
+  });
+
+  it("sem preço fechado, o lucro previsto não cai quando a GoodCredit adianta o ITBI", () => {
+    const base = financialCase({ itbiAmountCents: 150_000 });
+    const advisory = transaction("INCOME", 200_000, { advisoryAllocationCents: 200_000 });
+    const pending = calculateRegistrationFinancialMetrics({ ...base, itbiPaymentStatus: "PENDING" }, [advisory]);
+    expect(pending.projectedProfitCents).toBe(200_000);
+    const due = calculateRegistrationFinancialMetrics({ ...base, itbiPaymentStatus: "DUE_BY_GOODCREDIT" }, [advisory]);
+    expect(due.projectedProfitCents).toBe(200_000);
+    const itbi = transaction("EXPENSE", 150_000, { category: "ITBI", referenceNumber: "AUTO:ITBI" });
+    const paid = calculateRegistrationFinancialMetrics({ ...base, itbiPaymentStatus: "PAID_BY_GOODCREDIT" }, [advisory, itbi]);
+    expect(paid).toMatchObject({ projectedProfitCents: 200_000, outstandingTotalCents: 150_000, complementRequiredCents: 150_000 });
+    const reimbursed = transaction("INCOME", 150_000, { costAllocationCents: 150_000 });
+    const done = calculateRegistrationFinancialMetrics({ ...base, itbiPaymentStatus: "PAID_BY_GOODCREDIT" }, [advisory, itbi, reimbursed]);
+    expect(done).toMatchObject({ projectedProfitCents: 200_000, outstandingTotalCents: 0, cashResultCents: 200_000 });
+  });
+
+  it("sem preço fechado e sem nada recebido, prevê a assessoria esperada", () => {
+    expect(calculateRegistrationFinancialMetrics(financialCase(), []).projectedProfitCents).toBe(200_000);
   });
 });

@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, CloudUpload, LoaderCircle, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, CloudUpload, LoaderCircle } from "lucide-react";
 import {
   COMPLIANCE_SAVE_STATUS_LABELS,
   formatComplianceDateTime
@@ -57,7 +57,6 @@ export function ComplianceChecklistSaveStatus({
               onClick={onReload}
               className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
               Recarregar checklist
             </button>
           ) : (

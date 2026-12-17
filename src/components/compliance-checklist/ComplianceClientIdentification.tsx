@@ -1,4 +1,3 @@
-import { CalendarDays, UserRoundCheck } from "lucide-react";
 import { ComplianceChecklistState } from "../../types/complianceChecklist";
 
 interface Props {
@@ -10,7 +9,6 @@ export function ComplianceClientIdentification({ state, onChange }: Props) {
   return (
     <section className="surface">
       <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-        <UserRoundCheck className="h-5 w-5 text-goodgreen-700" />
         <div>
           <h2 className="text-lg font-bold text-ink">Identificação do Cliente</h2>
           <p className="mt-0.5 text-xs text-slate-500">
@@ -56,8 +54,7 @@ export function ComplianceClientIdentification({ state, onChange }: Props) {
           />
         </label>
         <label className="flex min-w-0 flex-col gap-2 sm:col-span-2 xl:col-span-1">
-          <span className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-            <CalendarDays className="h-4 w-4 text-slate-400" />
+          <span className="text-sm font-semibold text-slate-700">
             Data da conferência
           </span>
           <input

@@ -11,9 +11,9 @@ import {
 } from "./complianceChecklistStorage";
 
 describe("complianceChecklistStorage", () => {
-  it("cria 18 itens pendentes e a data informada", () => {
+  it("cria 21 itens pendentes e a data informada", () => {
     const state = createInitialComplianceChecklistState("2026-07-24");
-    expect(state.items).toHaveLength(18);
+    expect(state.items).toHaveLength(21);
     expect(state.items.every((item) => item.status === "PENDING")).toBe(true);
     expect(state.reviewDate).toBe("2026-07-24");
   });
@@ -35,7 +35,7 @@ describe("complianceChecklistStorage", () => {
       "2026-07-24"
     );
 
-    expect(state.items).toHaveLength(18);
+    expect(state.items).toHaveLength(21);
     expect(state.items.find((item) => item.itemId === "update-pf3")).toMatchObject({
       status: "HAS_ISSUE",
       observation: "Revisar cadastro"

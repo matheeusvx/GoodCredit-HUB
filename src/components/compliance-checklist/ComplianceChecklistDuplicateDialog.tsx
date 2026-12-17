@@ -1,4 +1,4 @@
-import { Copy, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { COMPLIANCE_CHECKLIST_ITEMS } from "../../data/complianceChecklistItems";
 import type { ComplianceChecklistDuplicateOptions } from "../../types/complianceChecklist";
@@ -100,7 +100,6 @@ export function ComplianceChecklistDuplicateDialog({
             onClick={() => onConfirm({ copyItems, clearProcessReference })}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-goodgreen-600 px-4 text-sm font-bold text-white"
           >
-            <Copy className="h-4 w-4" />
             Criar cópia
           </button>
         </div>

@@ -96,9 +96,14 @@ export interface RegistrationFinancialTransaction {
   referenceNumber: string;
   description: string;
   notes: string;
+  voidedAt?: string | null;
+  voidReason?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+/** Collection state shown to the user: computed from the money, except the two manual choices. */
+export type RegistrationDerivedCollectionStatus = "TO_CHARGE" | "PARTIAL" | "PAID" | "CHARGE_SENT" | "DO_NOT_CHARGE";
 
 export interface RegistrationFinancialMetrics {
   projectedProfitCents: number | null;
@@ -172,7 +177,7 @@ export interface RegistrationFinancialReportFilters {
   registryOffice: string;
   iqStatus: "ALL" | RegistrationIqStatus;
   paymentStatus: "ALL" | RegistrationPaymentStatus;
-  collectionStatus: "ALL" | RegistrationCollectionStatus;
+  collectionStatus: "ALL" | RegistrationDerivedCollectionStatus;
   archive: RegistrationFinancialArchiveFilter;
 }
 
@@ -266,5 +271,5 @@ export type RegistrationFinancialCaseInput = Pick<
 
 export type RegistrationFinancialTransactionInput = Omit<
   RegistrationFinancialTransaction,
-  "id" | "caseId" | "ownerId" | "createdAt" | "updatedAt"
+  "id" | "caseId" | "ownerId" | "createdAt" | "updatedAt" | "voidedAt" | "voidReason"
 >;

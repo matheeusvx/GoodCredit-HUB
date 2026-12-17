@@ -1,20 +1,19 @@
-import type { RegistrationFinancialCaseInput, RegistrationFinancialMetrics } from "../../../types/registrationFinancial";
+import type { RegistrationFinancialCase, RegistrationFinancialMetrics } from "../../../types/registrationFinancial";
 
-export function collectionReceipt(input: RegistrationFinancialCaseInput, metrics: RegistrationFinancialMetrics) {
-  if (input.collectionStatus !== "ALREADY_PAID") return null;
-  const full = input.paymentStatus === "FULL_PAYMENT" && input.operationMode !== "ADVISORY_ONLY";
-  const itbi = ["PAID_BY_CLIENT", "EXEMPT", "NOT_APPLICABLE"].includes(input.itbiPaymentStatus ?? "") ? 0 : input.itbiAmountCents;
-  const registry = ["PAID_BY_CLIENT", "NOT_APPLICABLE"].includes(input.registryCostsPaymentStatus ?? "") ? 0 : input.registryCostsCents;
-  const agreed = input.agreedTotalCents ?? 0;
-  const remaining = Math.max(0, agreed - metrics.advisoryReceivedCents - metrics.costFundsReceivedCents);
-  const feeDue = Math.max(0, input.advisoryFeeExpectedCents - metrics.advisoryReceivedCents);
-  const advisory = agreed ? Math.min(remaining, input.operationMode === "ADVISORY_ONLY" ? remaining : feeDue) : feeDue;
-  const costs = agreed ? remaining - advisory : full ? Math.max(0, itbi + registry - metrics.costFundsReceivedCents) : 0;
-  if (!advisory && !costs) return null;
-  return {
-    advisory, costs, previousAdvisory: metrics.advisoryReceivedCents, previousCosts: metrics.costFundsReceivedCents,
-    date: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()), bank: ""
-  };
+export interface ReceiptSuggestion { advisory: number; costs: number }
+
+/**
+ * What is still to be received, split between advisory fee and cost funds.
+ * It only fills the "Registrar recebimento" window: the person confirms or changes it.
+ * advisory + costs always equals metrics.outstandingTotalCents.
+ */
+export function suggestReceipt(
+  financialCase: Pick<RegistrationFinancialCase, "operationMode" | "agreedTotalCents">,
+  metrics: Pick<RegistrationFinancialMetrics, "advisoryPendingCents" | "outstandingTotalCents">
+): ReceiptSuggestion {
+  const outstanding = metrics.outstandingTotalCents;
+  if (outstanding <= 0) return { advisory: 0, costs: 0 };
+  if (financialCase.operationMode === "ADVISORY_ONLY") return { advisory: outstanding, costs: 0 };
+  const advisory = Math.min(metrics.advisoryPendingCents, outstanding);
+  return { advisory, costs: outstanding - advisory };
 }
-
-export type CollectionReceipt = ReturnType<typeof collectionReceipt>;

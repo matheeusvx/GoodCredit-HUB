@@ -4,7 +4,7 @@ import { buildComplianceChecklistPdfModel, COMPLIANCE_PDF_NOTICE } from "./compl
 import { createInitialComplianceChecklistState } from "./complianceChecklistStorage";
 
 describe("buildComplianceChecklistPdfModel", () => {
-  it("gera um modelo completo com os 18 itens e identificação", () => {
+  it("gera um modelo completo com os 21 itens e identificação", () => {
     const state = createInitialComplianceChecklistState("2026-07-24");
     state.clientName = "Cliente exemplo";
     state.processReference = "PROC-123";
@@ -24,9 +24,9 @@ describe("buildComplianceChecklistPdfModel", () => {
 
     expect(model.title).toBe("Checklist de Conformidade");
     expect(model.clientName).toBe("Cliente exemplo");
-    expect(model.rows).toHaveLength(18);
+    expect(model.rows).toHaveLength(21);
     expect(model.rows.at(-1)?.verification).toBe(
-      "Verificar imóvel impeditivo no IRPF (para PMCMV e/ou uso do FGTS)"
+      "Laudo dentro da validade"
     );
     expect(model.rows[0]).toMatchObject({
       verification: "Verificar Carta FGTS — 3 anos",

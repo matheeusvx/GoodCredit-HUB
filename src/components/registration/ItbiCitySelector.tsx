@@ -12,8 +12,7 @@ export function ItbiCitySelector({ value, onChange, error }: Props) {
   return (
     <section className="surface p-5 sm:p-6" aria-labelledby="itbi-city-title">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-600">Município da operação</p>
-        <h3 id="itbi-city-title" className="mt-1 text-lg font-bold text-ink">Selecione a cidade</h3>
+        <h3 id="itbi-city-title" className="text-lg font-bold text-ink">Selecione a cidade</h3>
         <p className="mt-1 text-sm leading-6 text-slate-500">Cada município utiliza uma configuração própria. Cidades futuras permanecem selecionáveis apenas para consulta de status.</p>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

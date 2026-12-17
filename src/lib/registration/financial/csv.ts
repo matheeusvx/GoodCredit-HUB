@@ -1,16 +1,24 @@
 import { REGISTRATION_FINANCIAL_MODE_LABELS, REGISTRATION_FINANCIAL_STATUS_LABELS } from "./constants";
 import { formatCentsBRL } from "./money";
+import { DERIVED_COLLECTION_LABELS, deriveCollectionStatus } from "./collectionStatus";
+import { todayInSaoPaulo } from "./dates";
 import type { RegistrationFinancialCaseWithMetrics } from "../../../types/registrationFinancial";
+
+function collectionLabel(financialCase: RegistrationFinancialCaseWithMetrics["financialCase"], metrics: RegistrationFinancialCaseWithMetrics["metrics"]): string {
+  const status = deriveCollectionStatus(financialCase, metrics);
+  return status ? DERIVED_COLLECTION_LABELS[status] : "";
+}
 
 function quote(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 export function buildRegistrationFinancialCsv(records: RegistrationFinancialCaseWithMetrics[]): string {
-  const header = ["Cliente", "Processo", "Cartório", "Cidade", "Modalidade", "Status", "Assessoria pendente", "Saldo disponível", "Complemento", "Total combinado", "A receber", "Lucro previsto", "Resultado de caixa", "Atualizado em"];
+  const header = ["Cliente", "Processo", "Cartório", "Cidade", "Modalidade", "Status", "Cobrança", "Assessoria pendente", "Saldo disponível", "Complemento", "Total combinado", "A receber", "Lucro previsto", "Resultado de caixa", "Atualizado em"];
   const rows = records.map(({ financialCase, metrics }) => [
     financialCase.clientName, financialCase.processReference, financialCase.registryOffice, financialCase.city,
     REGISTRATION_FINANCIAL_MODE_LABELS[financialCase.operationMode], REGISTRATION_FINANCIAL_STATUS_LABELS[metrics.status],
+    collectionLabel(financialCase, metrics),
     formatCentsBRL(metrics.advisoryPendingCents), formatCentsBRL(metrics.availableBalanceCents), formatCentsBRL(metrics.complementRequiredCents),
     financialCase.agreedTotalCents ? formatCentsBRL(financialCase.agreedTotalCents) : "",
     formatCentsBRL(metrics.outstandingTotalCents), metrics.projectedProfitCents == null ? "" : formatCentsBRL(metrics.projectedProfitCents),
@@ -25,7 +33,7 @@ export function downloadRegistrationFinancialCsv(records: RegistrationFinancialC
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `balancetes-cartoriais-${new Date().toISOString().slice(0, 10)}.csv`;
+  anchor.download = `balancetes-cartoriais-${todayInSaoPaulo()}.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
 }

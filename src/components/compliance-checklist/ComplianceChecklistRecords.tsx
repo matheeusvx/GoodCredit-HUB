@@ -1,11 +1,4 @@
 import {
-  Archive,
-  Copy,
-  FileDown,
-  FolderOpen,
-  RotateCcw
-} from "lucide-react";
-import {
   COMPLIANCE_LIST_STATUS_LABELS,
   formatComplianceDate,
   formatComplianceDateTime
@@ -66,7 +59,7 @@ function ActionButtons({
         disabled={busy}
         className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700"
       >
-        <FolderOpen className="h-3.5 w-3.5" /> Abrir
+        Abrir
       </button>
       <button
         type="button"
@@ -74,7 +67,7 @@ function ActionButtons({
         disabled={busy}
         className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700"
       >
-        <FileDown className="h-3.5 w-3.5" /> PDF
+        PDF
       </button>
       <button
         type="button"
@@ -82,7 +75,7 @@ function ActionButtons({
         disabled={busy}
         className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700"
       >
-        <Copy className="h-3.5 w-3.5" /> Duplicar
+        Duplicar
       </button>
       {record.archivedAt ? (
         <button
@@ -91,7 +84,7 @@ function ActionButtons({
           disabled={busy}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-goodgreen-200 bg-goodgreen-50 px-2.5 text-xs font-bold text-goodgreen-700"
         >
-          <RotateCcw className="h-3.5 w-3.5" /> Restaurar
+          Restaurar
         </button>
       ) : (
         <button
@@ -100,7 +93,7 @@ function ActionButtons({
           disabled={busy}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600"
         >
-          <Archive className="h-3.5 w-3.5" /> Arquivar
+          Arquivar
         </button>
       )}
     </div>

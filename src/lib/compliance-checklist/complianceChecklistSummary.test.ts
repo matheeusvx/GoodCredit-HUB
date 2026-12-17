@@ -15,12 +15,12 @@ function buildItems(
 }
 
 describe("calculateComplianceChecklistSummary", () => {
-  it("mantém os 18 itens na ordem operacional", () => {
-    expect(COMPLIANCE_CHECKLIST_ITEMS).toHaveLength(18);
+  it("mantém os 21 itens na ordem operacional", () => {
+    expect(COMPLIANCE_CHECKLIST_ITEMS).toHaveLength(21);
     expect(COMPLIANCE_CHECKLIST_ITEMS.map((item) => item.order)).toEqual(
-      Array.from({ length: 18 }, (_, index) => index + 1)
+      Array.from({ length: 21 }, (_, index) => index + 1)
     );
-    expect(new Set(COMPLIANCE_CHECKLIST_ITEMS.map((item) => item.id)).size).toBe(18);
+    expect(new Set(COMPLIANCE_CHECKLIST_ITEMS.map((item) => item.id)).size).toBe(21);
   });
 
   it("calcula progresso e mantém o checklist em andamento", () => {
@@ -29,27 +29,27 @@ describe("calculateComplianceChecklistSummary", () => {
     );
 
     expect(summary).toMatchObject({
-      total: 18,
+      total: 21,
       compliant: 1,
       hasIssue: 1,
       notApplicable: 1,
-      pending: 15,
+      pending: 18,
       completed: 3,
-      completionPercent: 17,
+      completionPercent: 14,
       overallStatus: "HAS_ISSUES"
     });
   });
 
   it("prioriza o status geral com pendências", () => {
     const summary = calculateComplianceChecklistSummary(
-      buildItems(["HAS_ISSUE", ...Array(17).fill("COMPLIANT")])
+      buildItems(["HAS_ISSUE", ...Array(20).fill("COMPLIANT")])
     );
     expect(summary.overallStatus).toBe("HAS_ISSUES");
   });
 
   it("marca como concluído quando não existem pendências nem itens pendentes", () => {
     const summary = calculateComplianceChecklistSummary(
-      buildItems(Array(18).fill("COMPLIANT"))
+      buildItems(Array(21).fill("COMPLIANT"))
     );
     expect(summary.completionPercent).toBe(100);
     expect(summary.overallStatus).toBe("COMPLETED");

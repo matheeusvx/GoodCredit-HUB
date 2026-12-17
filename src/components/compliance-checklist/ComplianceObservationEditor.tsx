@@ -1,4 +1,3 @@
-import { Save, Trash2 } from "lucide-react";
 
 interface Props {
   itemLabel: string;
@@ -18,7 +17,7 @@ export function ComplianceObservationEditor({
   return (
     <div className="border-t border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
       <label className="block">
-        <span className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+        <span className="text-sm font-semibold text-slate-700">
           Observação de {itemLabel}
         </span>
         <textarea
@@ -32,12 +31,10 @@ export function ComplianceObservationEditor({
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {value.trim() && (
           <button type="button" onClick={onRemove} className="btn-muted">
-            <Trash2 className="h-4 w-4" />
             Remover observação
           </button>
         )}
         <button type="button" onClick={onSave} className="btn-secondary">
-          <Save className="h-4 w-4" />
           Salvar observação
         </button>
       </div>

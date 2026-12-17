@@ -1,77 +1,154 @@
-import { useEffect, useMemo, useState } from "react";
-import { Save, X } from "lucide-react";
+import { useState } from "react";
+import { isAutomaticPayment } from "../../lib/registration/financial/categories";
 import { REGISTRATION_TRANSACTION_LABELS } from "../../lib/registration/financial/constants";
+import { todayInSaoPaulo } from "../../lib/registration/financial/dates";
 import { formatCentsBRL } from "../../lib/registration/financial/money";
+import { EXPENSE_CATEGORIES } from "../../lib/registration/financial/operationalConstants";
 import { validateRegistrationTransaction } from "../../lib/registration/financial/validation";
-import type { RegistrationFinancialOperationMode, RegistrationFinancialTransaction, RegistrationFinancialTransactionInput } from "../../types/registrationFinancial";
+import type { RegistrationFinancialOperationMode, RegistrationFinancialTransaction, RegistrationFinancialTransactionInput, RegistrationFinancialTransactionType } from "../../types/registrationFinancial";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { DEPOSIT_BANKS } from "./CaseActionDialogs";
+import { DateInput } from "./DateInput";
 import { FinancialMoneyInput } from "./FinancialMoneyInput";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "../../lib/registration/financial/operationalConstants";
+import { Alert, Button, Dialog, Field, INPUT, SelectInput, TEXTAREA } from "./ui";
 
-function today() { return new Date().toISOString().slice(0, 10); }
-function blank(): RegistrationFinancialTransactionInput {
-  return { transactionType: "INCOME", category: "", transactionDate: today(), amountCents: 0, advisoryAllocationCents: 0, costAllocationCents: 0, customerInterestCents: 0, customerTotalPaidCents: 0, adjustmentDirection: null, depositBank: "", paymentMethod: "", installments: null, installmentAmountCents: null, cardBrand: "", beneficiary: "", referenceNumber: "", description: "", notes: "" };
+const AUTOMATIC_INCOME_CATEGORIES = ["", "Assessoria", "Recursos para custas", "Pagamento total"];
+type EditableType =Exclude<RegistrationFinancialTransactionType, "DIRECT_CUSTOMER_PAYMENT">;
+export interface CaseOption { id: string; label: string; operationMode: RegistrationFinancialOperationMode }
+
+function blank(type: RegistrationFinancialTransactionType): RegistrationFinancialTransactionInput {
+  return {
+    transactionType: type, category: type === "REFUND" ? "Devolução ao cliente" : "", transactionDate: todayInSaoPaulo(), amountCents: 0,
+    advisoryAllocationCents: 0, costAllocationCents: 0, customerInterestCents: 0, customerTotalPaidCents: 0,
+    adjustmentDirection: type === "ADJUSTMENT" ? "POSITIVE" : null, depositBank: "", paymentMethod: "", installments: null,
+    installmentAmountCents: null, cardBrand: "", beneficiary: "", referenceNumber: "", description: "", notes: ""
+  };
 }
+
 function fromRecord(item: RegistrationFinancialTransaction): RegistrationFinancialTransactionInput {
-  const { id: _id, caseId: _caseId, ownerId: _ownerId, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = item;
+  const { id: _id, caseId: _caseId, ownerId: _ownerId, createdAt: _createdAt, updatedAt: _updatedAt, voidedAt: _voidedAt, voidReason: _voidReason, ...input } = item;
   return input;
 }
 
-export function FinancialTransactionForm({ operationMode, editing, disabled, initialType = "INCOME", onCancelEdit, onSubmit }: {
-  operationMode: RegistrationFinancialOperationMode; editing: RegistrationFinancialTransaction | null; disabled: boolean;
-  initialType?: RegistrationFinancialTransactionInput["transactionType"];
-  onCancelEdit: () => void; onSubmit: (input: RegistrationFinancialTransactionInput) => Promise<void>;
+/**
+ * New or edited entry. Each type shows only its own fields; on an income the cost part is
+ * whatever is not advisory, so the split can never disagree with the amount.
+ */
+export function TransactionDialog({ editing, initialType = "INCOME", cases, onClose, onSubmit }: {
+  editing: RegistrationFinancialTransaction | null;
+  initialType?: RegistrationFinancialTransactionType;
+  /** The cases the entry may belong to. With one case, no choice is shown. */
+  cases: CaseOption[];
+  onClose: () => void;
+  onSubmit: (caseId: string, input: RegistrationFinancialTransactionInput) => Promise<void>;
 }) {
-  const [input, setInput] = useState<RegistrationFinancialTransactionInput>(blank);
+  const [caseId, setCaseId] = useState(editing?.caseId ?? (cases.length === 1 ? cases[0].id : ""));
+  const [input, setInput] = useState<RegistrationFinancialTransactionInput>(() => (editing ? fromRecord(editing) : blank(initialType)));
+  const [card, setCard] = useState(Boolean(editing && (editing.customerInterestCents > 0 || editing.installments)));
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setInput(editing ? fromRecord(editing) : { ...blank(), transactionType: initialType, adjustmentDirection: initialType === "ADJUSTMENT" ? "POSITIVE" : null }); setErrors([]); }, [editing, initialType]);
-  const distributionRemaining = useMemo(() => input.amountCents - input.advisoryAllocationCents - input.costAllocationCents, [input]);
+  const selected = cases.find((item) => item.id === caseId);
+  const advisoryOnly = selected?.operationMode === "ADVISORY_ONLY";
+  const automatic = Boolean(editing && isAutomaticPayment(editing));
+  const type = input.transactionType;
+  const costPart = Math.max(0, input.amountCents - input.advisoryAllocationCents);
 
-  function set<K extends keyof RegistrationFinancialTransactionInput>(key: K, value: RegistrationFinancialTransactionInput[K]) { setInput((current) => ({ ...current, [key]: value })); }
-  async function submit() {
-    const validation = validateRegistrationTransaction(operationMode, input);
-    setErrors(validation);
-    if (validation.length) return;
-    setSaving(true);
-    try { await onSubmit(input); setInput(blank()); } finally { setSaving(false); }
+  function set<K extends keyof RegistrationFinancialTransactionInput>(key: K, value: RegistrationFinancialTransactionInput[K]) {
+    setInput((current) => ({ ...current, [key]: value }));
   }
-  const inputClass = "h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-goodgreen-500 focus:ring-4 focus:ring-goodgreen-500/10";
+  function changeType(next: EditableType) {
+    setInput((current) => ({ ...blank(next), transactionDate: current.transactionDate, amountCents: current.amountCents, paymentMethod: current.paymentMethod, description: current.description }));
+    setCard(false);
+  }
+
+  /** Fills the derived fields the person never types. */
+  function finished(): RegistrationFinancialTransactionInput {
+    if (type !== "INCOME") return { ...input, advisoryAllocationCents: 0, costAllocationCents: 0, customerInterestCents: 0, customerTotalPaidCents: 0, depositBank: "" };
+    const advisory = advisoryOnly ? input.amountCents : Math.min(input.advisoryAllocationCents, input.amountCents);
+    const costs = input.amountCents - advisory;
+    const interest = card ? input.customerInterestCents : 0;
+    return {
+      ...input,
+      category: AUTOMATIC_INCOME_CATEGORIES.includes(input.category) ? (costs === 0 ? "Assessoria" : advisory === 0 ? "Recursos para custas" : "Pagamento total") : input.category,
+      advisoryAllocationCents: advisory, costAllocationCents: costs,
+      customerInterestCents: interest, customerTotalPaidCents: input.amountCents + interest,
+      depositBank: advisory > 0 ? input.depositBank : "",
+      installments: card ? input.installments : null, installmentAmountCents: card ? input.installmentAmountCents : null, cardBrand: card ? input.cardBrand : ""
+    };
+  }
+
+  async function submit() {
+    const value = finished();
+    const found = [
+      ...(caseId ? [] : ["Escolha o processo."]),
+      ...(type === "INCOME" && !advisoryOnly && input.advisoryAllocationCents > input.amountCents ? ["A parte da assessoria não pode passar do valor recebido."] : []),
+      ...validateRegistrationTransaction(selected?.operationMode ?? "FULL_PAYMENT_TO_GOODCREDIT", value)
+    ];
+    setErrors(found);
+    if (found.length) return;
+    setSaving(true);
+    try { await onSubmit(caseId, value); onClose(); }
+    catch (reason) { setErrors([reason instanceof Error ? reason.message : "Não foi possível salvar o lançamento."]); setSaving(false); }
+  }
+
+  const title = editing ? "Editar lançamento" : type === "INCOME" ? "Registrar entrada" : type === "EXPENSE" ? "Registrar saída" : type === "REFUND" ? "Registrar devolução" : "Registrar ajuste";
   return (
-    <section className="surface p-5" aria-labelledby="transaction-form-title">
-      <div className="flex items-center justify-between gap-3"><div><h2 id="transaction-form-title" className="text-lg font-bold text-ink">{editing ? "Editar lançamento" : "Novo lançamento"}</h2><p className="mt-1 text-sm text-slate-500">Registre apenas movimentações confirmadas no processo.</p></div>{editing && <button type="button" onClick={onCancelEdit} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Cancelar edição"><X className="h-5 w-5" /></button>}</div>
-      <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <label className="text-sm font-semibold text-slate-700">Tipo<select className={`${inputClass} mt-2`} value={input.transactionType} disabled={disabled} onChange={(e) => { const type = e.target.value as RegistrationFinancialTransactionInput["transactionType"]; setInput((current) => ({ ...current, transactionType: type, depositBank: type === "INCOME" ? current.depositBank : "", advisoryAllocationCents: type === "INCOME" ? current.advisoryAllocationCents : 0, costAllocationCents: type === "INCOME" ? current.costAllocationCents : 0, adjustmentDirection: type === "ADJUSTMENT" ? "POSITIVE" : null })); }}>{Object.entries(REGISTRATION_TRANSACTION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label className="text-sm font-semibold text-slate-700">Data<input type="date" className={`${inputClass} mt-2`} value={input.transactionDate} disabled={disabled} onChange={(e) => set("transactionDate", e.target.value)} /></label>
-        <label className="text-sm font-semibold text-slate-700">Valor líquido<div className="mt-2"><FinancialMoneyInput valueCents={input.amountCents} disabled={disabled} onChange={(value) => { setInput((current) => ({ ...current, amountCents: value, customerTotalPaidCents: Math.max(current.customerTotalPaidCents, value) })); }} /></div></label>
-        <label className="text-sm font-semibold text-slate-700">Categoria<input list="registration-transaction-categories" className={`${inputClass} mt-2`} value={input.category} disabled={disabled} onChange={(e) => set("category", e.target.value)} placeholder="Selecione ou digite" /><datalist id="registration-transaction-categories">{(input.transactionType === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map(category=><option key={category} value={category}/>)}</datalist></label>
-        {input.transactionType === "INCOME" && <>
-          <label className="text-sm font-semibold text-slate-700">Alocado à assessoria<div className="mt-2"><FinancialMoneyInput valueCents={input.advisoryAllocationCents} disabled={disabled} onChange={(value) => set("advisoryAllocationCents", value)} /></div></label>
-          <label className="text-sm font-semibold text-slate-700">Alocado às custas<div className="mt-2"><FinancialMoneyInput valueCents={input.costAllocationCents} disabled={disabled || operationMode === "ADVISORY_ONLY"} onChange={(value) => set("costAllocationCents", value)} /></div></label>
-          <label className="text-sm font-semibold text-slate-700">Juros do cliente<div className="mt-2"><FinancialMoneyInput valueCents={input.customerInterestCents} disabled={disabled} onChange={(value) => { set("customerInterestCents", value); set("customerTotalPaidCents", input.amountCents + value); }} /></div></label>
-          <label className="text-sm font-semibold text-slate-700">Total pago pelo cliente<div className="mt-2"><FinancialMoneyInput valueCents={input.customerTotalPaidCents} disabled={disabled} onChange={(value) => set("customerTotalPaidCents", value)} /></div></label>
-          <p className={`md:col-span-2 xl:col-span-4 rounded-lg px-3 py-2 text-sm font-semibold ${distributionRemaining === 0 ? "bg-goodgreen-50 text-goodgreen-800" : "bg-amber-50 text-amber-800"}`}>Diferença da distribuição: {formatCentsBRL(distributionRemaining)}. Os juros são informativos e não entram no saldo de custas.</p>
-        </>}
-        {input.transactionType === "ADJUSTMENT" && <label className="text-sm font-semibold text-slate-700">Direção<select className={`${inputClass} mt-2`} value={input.adjustmentDirection ?? "POSITIVE"} onChange={(e) => set("adjustmentDirection", e.target.value as "POSITIVE" | "NEGATIVE")}><option value="POSITIVE">Positivo</option><option value="NEGATIVE">Negativo</option></select></label>}
-        {input.transactionType === "INCOME" && input.advisoryAllocationCents > 0 && (
-          <label className="text-sm font-semibold text-slate-700">Banco de destino da assessoria
-            <input className={`${inputClass} mt-2`} list="deposit-banks" maxLength={100}
-              value={input.depositBank ?? ""} disabled={disabled} placeholder="Selecione ou digite o banco"
-              onChange={(e) => set("depositBank", e.target.value)} />
-            <datalist id="deposit-banks">
-              {["Banco do Brasil", "Bradesco", "Caixa", "Inter", "Itaú", "Nubank", "Santander"].map(bank => <option key={bank} value={bank} />)}
-            </datalist>
+    <Dialog title={title} subtitle={cases.length === 1 ? cases[0].label : undefined} size="lg" onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" onClick={() => void submit()} disabled={saving}>{saving ? "Salvando..." : editing ? "Salvar lançamento" : "Registrar"}</Button></>}>
+      <div className="grid gap-5">
+        {cases.length > 1 && <Field label="Processo">
+          <SelectInput value={caseId} onChange={setCaseId} disabled={Boolean(editing)} placeholder="Escolha o processo" options={cases.map((item) => [item.id, item.label] as [string, string])} />
+        </Field>}
+        {automatic ? <Alert tone="info">Este lançamento veio do pagamento do {editing?.referenceNumber === "AUTO:ITBI" ? "ITBI" : "cartório"}. Para mudar valor ou data, cancele-o e registre o pagamento de novo pela ficha do processo.</Alert>
+          : type === "DIRECT_CUSTOMER_PAYMENT" ? <p className="text-sm text-ink-soft">{REGISTRATION_TRANSACTION_LABELS.DIRECT_CUSTOMER_PAYMENT}</p>
+          : <SegmentedControl<EditableType> label="Tipo de lançamento" fill value={type as EditableType} onChange={changeType} options={[
+            { value: "INCOME", label: "Entrada" }, { value: "EXPENSE", label: "Saída" }, { value: "REFUND", label: "Devolução" }, { value: "ADJUSTMENT", label: "Ajuste" }
+          ]} />}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {type === "ADJUSTMENT" && <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="text-[13px] font-medium text-ink-soft">O ajuste</span>
+            <SegmentedControl label="Direção do ajuste" fill value={input.adjustmentDirection ?? "POSITIVE"} onChange={(value) => set("adjustmentDirection", value)} options={[
+              { value: "POSITIVE", label: "Aumenta o saldo de custas" }, { value: "NEGATIVE", label: "Diminui o saldo de custas" }
+            ]} />
+          </div>}
+          <Field label={type === "INCOME" ? "Valor recebido" : "Valor"}><FinancialMoneyInput valueCents={input.amountCents} disabled={automatic} onChange={(value) => set("amountCents", value)} /></Field>
+          <Field label="Data"><DateInput value={input.transactionDate} disabled={automatic} onChange={(value) => set("transactionDate", value ?? "")} /></Field>
+
+          {type === "INCOME" && !advisoryOnly && <>
+            <Field label="Quanto disso é assessoria"><FinancialMoneyInput valueCents={input.advisoryAllocationCents} onChange={(value) => set("advisoryAllocationCents", value)} /></Field>
+            <div className="flex flex-col justify-end gap-1.5 pb-2.5 text-sm text-ink-soft">Para custas: <strong className="font-semibold text-ink">{formatCentsBRL(costPart)}</strong></div>
+          </>}
+          {type === "INCOME" && (advisoryOnly || input.advisoryAllocationCents > 0) && <Field label="Banco que recebeu a assessoria">
+            <input list="transaction-banks" maxLength={100} value={input.depositBank ?? ""} onChange={(event) => set("depositBank", event.target.value)} className={INPUT} />
+            <datalist id="transaction-banks">{DEPOSIT_BANKS.map((bank) => <option key={bank} value={bank} />)}</datalist>
+          </Field>}
+
+          {type === "EXPENSE" && <Field label="Com o quê">
+            <input list="expense-categories" value={input.category} disabled={automatic} onChange={(event) => set("category", event.target.value)} className={INPUT} />
+            <datalist id="expense-categories">{EXPENSE_CATEGORIES.map((item) => <option key={item} value={item} />)}</datalist>
+          </Field>}
+          {(type === "EXPENSE" || type === "REFUND") && <Field label={type === "REFUND" ? "Quem recebeu a devolução" : "Pago a"}><input value={input.beneficiary} onChange={(event) => set("beneficiary", event.target.value)} className={INPUT} /></Field>}
+          {type !== "ADJUSTMENT" && <Field label="Forma de pagamento"><input value={input.paymentMethod} onChange={(event) => set("paymentMethod", event.target.value)} className={INPUT} placeholder="Pix, boleto, cartão..." /></Field>}
+          <Field label="Descrição" className="sm:col-span-2"><textarea value={input.description} onChange={(event) => set("description", event.target.value)} className={`${TEXTAREA} min-h-20`} /></Field>
+        </div>
+
+        {type === "INCOME" && <div className="rounded-lg border border-slate-200">
+          <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm font-medium text-ink">
+            <input type="checkbox" checked={card} onChange={(event) => setCard(event.target.checked)} className="h-4 w-4 accent-goodgreen-600" />
+            O cliente pagou no cartão, com juros ou parcelado
           </label>
-        )}
-        <label className="text-sm font-semibold text-slate-700">Forma de pagamento<input className={`${inputClass} mt-2`} value={input.paymentMethod} disabled={disabled} onChange={(e) => set("paymentMethod", e.target.value)} /></label>
-        <label className="text-sm font-semibold text-slate-700">Parcelas<input type="number" min="1" className={`${inputClass} mt-2`} value={input.installments ?? ""} disabled={disabled} onChange={(e) => set("installments", e.target.value ? Math.max(1, Number(e.target.value)) : null)} /></label>
-        <label className="text-sm font-semibold text-slate-700">Valor da parcela<div className="mt-2"><FinancialMoneyInput valueCents={input.installmentAmountCents ?? 0} disabled={disabled} onChange={(value) => set("installmentAmountCents", value || null)} /></div></label>
-        <label className="text-sm font-semibold text-slate-700">Bandeira do cartão<input className={`${inputClass} mt-2`} value={input.cardBrand} disabled={disabled} onChange={(e) => set("cardBrand", e.target.value)} /></label>
-        <label className="text-sm font-semibold text-slate-700">Beneficiário<input className={`${inputClass} mt-2`} value={input.beneficiary} disabled={disabled} onChange={(e) => set("beneficiary", e.target.value)} /></label>
-        <label className="text-sm font-semibold text-slate-700">Referência<input className={`${inputClass} mt-2`} value={input.referenceNumber} disabled={disabled} onChange={(e) => set("referenceNumber", e.target.value)} /></label>
-        <label className="text-sm font-semibold text-slate-700 md:col-span-2 xl:col-span-4">Descrição<textarea className="mt-2 min-h-20 w-full rounded-lg border border-slate-300 p-3 text-sm outline-none focus:border-goodgreen-500 focus:ring-4 focus:ring-goodgreen-500/10" value={input.description} disabled={disabled} onChange={(e) => set("description", e.target.value)} /></label>
+          {card && <div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2">
+            <Field label="Juros pagos pelo cliente"><FinancialMoneyInput valueCents={input.customerInterestCents} onChange={(value) => set("customerInterestCents", value)} /></Field>
+            <Field label="Parcelas"><input type="number" min={1} inputMode="numeric" value={input.installments ?? ""} onChange={(event) => set("installments", event.target.value ? Math.max(1, Number(event.target.value)) : null)} className={INPUT} /></Field>
+            <Field label="Valor da parcela"><FinancialMoneyInput valueCents={input.installmentAmountCents ?? 0} onChange={(value) => set("installmentAmountCents", value || null)} /></Field>
+            <Field label="Bandeira"><input value={input.cardBrand} onChange={(event) => set("cardBrand", event.target.value)} className={INPUT} /></Field>
+            <p className="text-sm text-ink-soft sm:col-span-2">Total pago pelo cliente: <strong className="font-semibold text-ink">{formatCentsBRL(input.amountCents + input.customerInterestCents)}</strong>. Os juros não entram no caixa do processo.</p>
+          </div>}
+        </div>}
+
+        {errors.length > 0 && <Alert tone="error">{errors.map((error) => <p key={error}>{error}</p>)}</Alert>}
       </div>
-      {errors.length > 0 && <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{errors.map((error) => <p key={error}>{error}</p>)}</div>}
-      <button type="button" disabled={disabled || saving} onClick={() => void submit()} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-goodgreen-600 px-4 text-sm font-bold text-white transition hover:bg-goodgreen-700 disabled:opacity-50"><Save className="h-4 w-4" />{saving ? "Salvando..." : editing ? "Salvar alteração" : "Adicionar lançamento"}</button>
-    </section>
+    </Dialog>
   );
 }

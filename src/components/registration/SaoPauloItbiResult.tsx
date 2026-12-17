@@ -94,7 +94,7 @@ export function SaoPauloItbiResult({
       </dl>
 
       <div className={`mt-5 rounded-lg border p-5 ${isPotentialExemption ? "border-amber-200 bg-amber-50" : "border-goodgreen-200 bg-goodgreen-50"}`}>
-        <p className={`text-xs font-bold uppercase tracking-[0.14em] ${isPotentialExemption ? "text-amber-800" : "text-goodgreen-700"}`}>
+        <p className={`text-sm font-semibold ${isPotentialExemption ? "text-amber-900" : "text-goodgreen-800"}`}>
           {isPotentialExemption ? "Estimativa com possível isenção" : "ITBI estimado"}
         </p>
         <p className={`mt-2 text-3xl font-bold ${isPotentialExemption ? "text-amber-950" : "text-goodgreen-800"}`}>{formatCurrencyBRL(result.totalTax)}</p>

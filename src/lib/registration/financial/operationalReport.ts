@@ -7,7 +7,15 @@ import type {
   RegistrationOperationalDashboard,
   RegistrationProcessSummary
 } from "../../../types/registrationFinancial";
+import { activeTransactions, costKind } from "./categories";
+import { deriveCollectionStatus, needsCollection } from "./collectionStatus";
 import { formatCentsBRL } from "./money";
+
+type CostStatus = RegistrationFinancialCaseWithMetrics["financialCase"]["itbiPaymentStatus"];
+/** A cost still waiting to be paid: it has a value and nobody paid it yet. */
+function costPending(status: CostStatus, amountCents: number): boolean {
+  return amountCents > 0 && (!status || status === "PENDING" || status === "DUE_BY_GOODCREDIT");
+}
 
 export function calculateOperationalDashboard(
   records: RegistrationFinancialCaseWithMetrics[]
@@ -15,34 +23,41 @@ export function calculateOperationalDashboard(
   const active = records.filter(({ financialCase }) => !financialCase.archivedAt);
   return {
     activeProcesses: active.length,
-    toCharge: active.filter(({ financialCase }) => financialCase.paymentStatus === "TO_CHARGE" || financialCase.collectionStatus === "TO_CHARGE" || financialCase.collectionStatus === "NOTHING_PAID").length,
+    toCharge: active.filter(({ financialCase, metrics }) => needsCollection(deriveCollectionStatus(financialCase, metrics))).length,
     receivedByGoodCreditCents: active.reduce((total, item) => total + item.metrics.advisoryReceivedCents + item.metrics.costFundsReceivedCents, 0),
     pendingItbiOrRegistry: active.filter(({ financialCase }) =>
-      (!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING" || financialCase.itbiPaymentStatus === "DUE_BY_GOODCREDIT") ||
-      (!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING" || financialCase.registryCostsPaymentStatus === "DUE_BY_GOODCREDIT")
+      costPending(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents) ||
+      costPending(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents)
     ).length
   };
 }
 
+function matchesArchive(record: RegistrationFinancialCaseWithMetrics, filters: RegistrationFinancialReportFilters): boolean {
+  if (filters.archive === "ACTIVE" && record.financialCase.archivedAt) return false;
+  if (filters.archive === "ARCHIVED" && !record.financialCase.archivedAt) return false;
+  return true;
+}
+
+/** Every filter except Ativos/Arquivados: archiving a case must not erase its money from past months. */
 function matchesCaseFilters(record: RegistrationFinancialCaseWithMetrics, filters: RegistrationFinancialReportFilters): boolean {
   const item = record.financialCase;
-  if (filters.archive === "ACTIVE" && item.archivedAt) return false;
-  if (filters.archive === "ARCHIVED" && !item.archivedAt) return false;
-  if (filters.clientSearch && !item.clientName.toLocaleLowerCase("pt-BR").includes(filters.clientSearch.toLocaleLowerCase("pt-BR"))) return false;
-  if (filters.processSearch && !item.processReference.toLocaleLowerCase("pt-BR").includes(filters.processSearch.toLocaleLowerCase("pt-BR"))) return false;
+  const has = (value: string, search: string) => value.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR"));
+  if (filters.clientSearch.trim() && !has(item.clientName, filters.clientSearch)) return false;
+  if (filters.processSearch.trim() && !has(`${item.controlNumber ?? ""} ${item.processReference}`, filters.processSearch)) return false;
   if (filters.operationMode !== "ALL" && item.operationMode !== filters.operationMode) return false;
-  if (filters.registryOffice && !item.registryOffice.toLocaleLowerCase("pt-BR").includes(filters.registryOffice.toLocaleLowerCase("pt-BR"))) return false;
+  if (filters.registryOffice.trim() && !has(item.registryOffice, filters.registryOffice)) return false;
   if (filters.iqStatus !== "ALL" && item.iqStatus !== filters.iqStatus) return false;
   if (filters.paymentStatus !== "ALL" && item.paymentStatus !== filters.paymentStatus) return false;
-  if (filters.collectionStatus !== "ALL" && item.collectionStatus !== filters.collectionStatus) return false;
+  if (filters.collectionStatus !== "ALL" && deriveCollectionStatus(item, record.metrics) !== filters.collectionStatus) return false;
   return true;
 }
 
 function categoryName(transaction: RegistrationFinancialTransaction): string {
   const value = transaction.category.trim().toLocaleLowerCase("pt-BR");
   if (transaction.transactionType === "REFUND" || value.includes("devol")) return "Devoluções";
-  if (value.includes("itbi")) return "ITBI";
-  if (value.includes("cartor") || value.includes("registry")) return "Custas cartorárias";
+  const kind = costKind(transaction);
+  if (kind === "ITBI") return "ITBI";
+  if (kind === "REGISTRY_FEES") return "Custas cartorárias";
   if (value.includes("motoboy")) return "Motoboy";
   if (transaction.transactionType === "INCOME" && transaction.advisoryAllocationCents > 0 && transaction.costAllocationCents === 0) return "Assessoria";
   if (transaction.transactionType === "INCOME" && transaction.costAllocationCents > 0 && transaction.advisoryAllocationCents === 0) return "Recursos para custas";
@@ -59,7 +74,7 @@ export function calculateCategorySummary(transactions: RegistrationFinancialTran
     current.balanceCents = current.incomeCents - current.expenseCents;
     map.set(category, current);
   };
-  for (const transaction of transactions) {
+  for (const transaction of activeTransactions(transactions)) {
     if (transaction.transactionType === "INCOME") {
       if (transaction.advisoryAllocationCents > 0) add("Assessoria", transaction.advisoryAllocationCents, 0);
       if (transaction.costAllocationCents > 0) add("Recursos para custas", transaction.costAllocationCents, 0);
@@ -79,7 +94,7 @@ export function calculateProcessSummary(
   transactions: RegistrationFinancialTransaction[]
 ): RegistrationProcessSummary[] {
   return records.map(({ financialCase, metrics }) => {
-    const own = transactions.filter((item) => item.caseId === financialCase.id);
+    const own = activeTransactions(transactions).filter((item) => item.caseId === financialCase.id);
     const receivedCents = own.filter((item) => item.transactionType === "INCOME").reduce((sum, item) => sum + item.amountCents, 0);
     const paidCents = own.filter((item) => item.transactionType === "EXPENSE" || item.transactionType === "REFUND").reduce((sum, item) => sum + item.amountCents, 0);
     return {
@@ -98,9 +113,10 @@ export function calculateCashFlowReport(
   transactions: RegistrationFinancialTransaction[],
   filters: RegistrationFinancialReportFilters
 ): RegistrationCashFlowReport {
-  const filteredRecords = records.filter((record) => matchesCaseFilters(record, filters));
-  const ids = new Set(filteredRecords.map(({ financialCase }) => financialCase.id));
-  const filteredTransactions = transactions.filter((item) => ids.has(item.caseId) && item.transactionDate >= filters.startDate && item.transactionDate <= filters.endDate);
+  const movementRecords = records.filter((record) => matchesCaseFilters(record, filters));
+  const filteredRecords = movementRecords.filter((record) => matchesArchive(record, filters));
+  const ids = new Set(movementRecords.map(({ financialCase }) => financialCase.id));
+  const filteredTransactions = activeTransactions(transactions).filter((item) => ids.has(item.caseId) && item.transactionDate >= filters.startDate && item.transactionDate <= filters.endDate);
   const incomes = filteredTransactions.filter((item) => item.transactionType === "INCOME");
   const expenses = filteredTransactions.filter((item) => item.transactionType === "EXPENSE");
   const refunds = filteredTransactions.filter((item) => item.transactionType === "REFUND");
@@ -121,9 +137,9 @@ export function calculateCashFlowReport(
   const receivableCents = filteredRecords.reduce((sum, item) => sum + item.metrics.outstandingTotalCents, 0);
   const refundableCents = filteredRecords.reduce((sum, item) => sum + (item.metrics.status === "VALUE_TO_REFUND" ? item.metrics.availableBalanceCents : 0), 0);
   const pendingPaymentCents = filteredRecords.reduce((sum, { financialCase }) => sum +
-    ((!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING" || financialCase.itbiPaymentStatus === "DUE_BY_GOODCREDIT") ? financialCase.itbiAmountCents : 0) +
-    ((!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING" || financialCase.registryCostsPaymentStatus === "DUE_BY_GOODCREDIT") ? financialCase.registryCostsCents : 0), 0);
-  const divergenceCount = filteredRecords.filter(({ financialCase, metrics }) => metrics.complementRequiredCents > 0 || financialCase.collectionStatus === "NOTHING_PAID" || financialCase.paymentStatus === "TO_CHARGE").length;
+    (costPending(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents) ? financialCase.itbiAmountCents : 0) +
+    (costPending(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents) ? financialCase.registryCostsCents : 0), 0);
+  const divergenceCount = filteredRecords.filter(({ financialCase, metrics }) => metrics.complementRequiredCents > 0 || (Boolean(financialCase.financialFinalizedAt) && metrics.outstandingTotalCents > 0)).length;
   const paymentWithoutFundsCount = filteredRecords.filter(({ metrics }) => metrics.complementRequiredCents > 0).length;
   const reconciledCount = filteredRecords.filter(({ metrics }) => metrics.status === "CONCILIATED" || metrics.status === "COMPLETED").length;
   const expenseToIncomePercent = netIncomeCents > 0 ? ((operationalExpensesCents + refundsCents) / netIncomeCents) * 100 : null;
@@ -138,7 +154,13 @@ export function calculateCashFlowReport(
     healthExplanation = `Existem ${paymentWithoutFundsCount} processo(s) com pagamentos sem recursos correspondentes registrados.`;
   } else if (receivableCents > 0 || pendingPaymentCents > 0 || divergenceCount > 0 || (expenseToIncomePercent !== null && expenseToIncomePercent >= 80)) {
     healthStatus = "ATTENTION";
-    healthExplanation = `Existem ${formatCentsBRL(receivableCents)} pendentes de recebimento e ${formatCentsBRL(pendingPaymentCents)} pendentes de pagamento.`;
+    const reasons = [
+      receivableCents > 0 ? `${formatCentsBRL(receivableCents)} a receber` : "",
+      pendingPaymentCents > 0 ? `${formatCentsBRL(pendingPaymentCents)} de ITBI e custas a pagar` : "",
+      divergenceCount > 0 ? `${divergenceCount} processo(s) com divergência` : "",
+      expenseToIncomePercent !== null && expenseToIncomePercent >= 80 ? `saídas em ${Math.round(expenseToIncomePercent)}% das entradas` : ""
+    ].filter(Boolean);
+    healthExplanation = `${reasons.join(", ").replace(/^./, (letter) => letter.toUpperCase())}.`;
   }
 
   const monthMap = new Map<string, { incomeCents: number; expensesCents: number; refundsCents: number }>();

@@ -1,4 +1,4 @@
-import { CheckCheck, Download, Eraser, FilePlus2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState } from "react";
 
 interface Props {
@@ -26,7 +26,6 @@ export function ComplianceChecklistActions({
         </p>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button type="button" onClick={onMarkAllCompliant} className="btn-secondary">
-            <CheckCheck className="h-4 w-4" />
             Marcar todos como conformes
           </button>
           <button
@@ -34,7 +33,6 @@ export function ComplianceChecklistActions({
             onClick={() => setClearDialogOpen(true)}
             className="btn-muted"
           >
-            <Eraser className="h-4 w-4" />
             Limpar checklist
           </button>
           <button
@@ -43,7 +41,6 @@ export function ComplianceChecklistActions({
             disabled={generatingPdf}
             className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
             {generatingPdf ? "Gerando..." : "Gerar PDF"}
           </button>
         </div>
@@ -92,7 +89,6 @@ export function ComplianceChecklistActions({
                 }}
                 className="flex min-h-12 items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm font-bold text-slate-800 hover:bg-slate-50"
               >
-                <Eraser className="h-5 w-5 text-slate-500" />
                 Limpar somente verificações
               </button>
               <button
@@ -109,7 +105,6 @@ export function ComplianceChecklistActions({
                 }}
                 className="flex min-h-12 items-center gap-3 rounded-lg border border-goodgreen-200 bg-goodgreen-50 px-4 py-3 text-left text-sm font-bold text-goodgreen-800 hover:bg-goodgreen-100"
               >
-                <FilePlus2 className="h-5 w-5" />
                 Iniciar novo checklist
               </button>
             </div>

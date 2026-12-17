@@ -1,4 +1,3 @@
-import { Eye } from "lucide-react";
 import {
   COMPLIANCE_FILTER_LABELS
 } from "../../data/complianceChecklistItems";
@@ -69,7 +68,6 @@ export function ComplianceChecklistFilters({
             onChange={(event) => onObservationsOnlyChange(event.target.checked)}
             className="h-4 w-4 rounded border-slate-300 text-goodgreen-600 focus:ring-goodgreen-500"
           />
-          <Eye className="h-4 w-4" />
           Mostrar somente itens com observação
         </label>
       </div>

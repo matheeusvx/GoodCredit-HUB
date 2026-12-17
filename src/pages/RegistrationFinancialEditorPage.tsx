@@ -1,93 +1,287 @@
-import { collectionReceipt } from "../lib/registration/financial/collection";
-import { formatCentsBRL } from "../lib/registration/financial/money";
-import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowLeft, ChevronRight, FileDown, LockKeyhole, RotateCcw, Save } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { DeleteCaseDialog, FinalizeDialog, ReceiptDialog, VoidDialog } from "../components/registration-financial/CaseActionDialogs";
+import { DateInput } from "../components/registration-financial/DateInput";
 import { FinancialMoneyInput } from "../components/registration-financial/FinancialMoneyInput";
 import { FinancialSummary } from "../components/registration-financial/FinancialSummary";
 import { FinancialTimeline } from "../components/registration-financial/FinancialTimeline";
-import { FinancialTransactionForm } from "../components/registration-financial/FinancialTransactionForm";
+import { TransactionDialog } from "../components/registration-financial/FinancialTransactionForm";
 import { OperationalPaymentDialog, type OperationalPaymentRequest } from "../components/registration-financial/OperationalPaymentDialog";
-import { calculateRegistrationFinancialMetrics } from "../lib/registration/financial/calculations";
-import { DEFAULT_REGISTRATION_ADVISORY_FEE_CENTS, REGISTRATION_FINANCIAL_MODE_LABELS } from "../lib/registration/financial/constants";
-import { navigateRegistration, registrationFinancialEditorPath } from "../lib/registration/financial/navigation";
+import { Alert, Button, Field, INPUT, Section, SelectInput, TEXTAREA, useConfirm } from "../components/registration-financial/ui";
+import { SegmentedControl } from "../components/ui/SegmentedControl";
+import { caseDraftKey, useRegistrationCaseAutosave, type CaseSaveStatus } from "../hooks/useRegistrationCaseAutosave";
+import { calculateRegistrationFinancialMetrics, canChangeOperationMode } from "../lib/registration/financial/calculations";
+import { activeTransactions } from "../lib/registration/financial/categories";
+import { toCaseInput } from "../lib/registration/financial/caseInput";
+import { DERIVED_COLLECTION_LABELS, deriveCollectionStatus, MANUAL_COLLECTION_LABELS } from "../lib/registration/financial/collectionStatus";
+import { todayInSaoPaulo } from "../lib/registration/financial/dates";
+import { navigateRegistration } from "../lib/registration/financial/navigation";
 import { generateRegistrationFinancialPdf } from "../lib/registration/financial/pdf";
-import { COLLECTION_STATUS_LABELS, IQ_STATUS_LABELS, ITBI_PAYMENT_STATUS_LABELS, PAYMENT_STATUS_LABELS, REGISTRY_COSTS_PAYMENT_STATUS_LABELS, SELLER_PAYMENT_STATUS_LABELS } from "../lib/registration/financial/operationalConstants";
-import { validateRegistrationFinancialCase } from "../lib/registration/financial/validation";
-import { archiveFinancialCase, createFinancialCase, createFinancialTransaction, finalizeFinancialCase, getMyFinancialCaseById, listRegistrationOperationalSuggestions, registerOperationalPayment, reopenFinancialCase, restoreFinancialCase, updateFinancialCase, updateFinancialTransaction } from "../services/registrationFinancialService";
-import type { RegistrationFinancialCase, RegistrationFinancialCaseInput, RegistrationFinancialTransaction, RegistrationFinancialTransactionInput } from "../types/registrationFinancial";
+import { IQ_STATUS_LABELS, ITBI_PAYMENT_STATUS_LABELS, PAYMENT_STATUS_LABELS, REGISTRY_COSTS_PAYMENT_STATUS_LABELS, SELLER_PAYMENT_STATUS_LABELS } from "../lib/registration/financial/operationalConstants";
+import {
+  archiveFinancialCase, createFinancialTransaction, deleteFinancialCase, finalizeFinancialCase, getMyFinancialCaseById, listRegistrationOperationalSuggestions,
+  registerOperationalPayment, reopenFinancialCase, restoreFinancialCase, updateFinancialTransaction, voidFinancialTransaction
+} from "../services/registrationFinancialService";
+import type { RegistrationFinancialCase, RegistrationFinancialCaseInput, RegistrationFinancialTransaction, RegistrationFinancialTransactionType } from "../types/registrationFinancial";
 
-function today(){return new Date().toISOString().slice(0,10)}
-const BLANK:RegistrationFinancialCaseInput={clientName:"",processReference:"",registryOffice:"",city:"",signingDate:null,referralSource:"",bankBranch:"",iqStatus:null,paymentStatus:null,collectionStatus:null,itbiAmountCents:0,itbiPaymentStatus:"PENDING",protocolReference:"",registryCostsCents:0,registryCostsPaymentStatus:"PENDING",operationalStatus:"",bankDeliveryDate:null,sellerPaymentStatus:"PENDING",sellerPaymentDate:null,operationMode:"FULL_PAYMENT_TO_GOODCREDIT",advisoryFeeExpectedCents:DEFAULT_REGISTRATION_ADVISORY_FEE_CENTS,estimatedItbiCents:0,estimatedRegistryCents:0,estimatedOtherCostsCents:0,notes:"",openedAt:today()};
-function toInput(item:RegistrationFinancialCase):RegistrationFinancialCaseInput{return{agreedTotalCents:item.agreedTotalCents,payerName:item.payerName,clientName:item.clientName,processReference:item.processReference,registryOffice:item.registryOffice,city:item.city,signingDate:item.signingDate,referralSource:item.referralSource,bankBranch:item.bankBranch,iqStatus:item.iqStatus,paymentStatus:item.paymentStatus,collectionStatus:item.collectionStatus,itbiAmountCents:item.itbiAmountCents,itbiPaymentStatus:item.itbiPaymentStatus,protocolReference:item.protocolReference,registryCostsCents:item.registryCostsCents,registryCostsPaymentStatus:item.registryCostsPaymentStatus,operationalStatus:item.operationalStatus,bankDeliveryDate:item.bankDeliveryDate,sellerPaymentStatus:item.sellerPaymentStatus,sellerPaymentDate:item.sellerPaymentDate,operationMode:item.operationMode,advisoryFeeExpectedCents:item.advisoryFeeExpectedCents,estimatedItbiCents:item.estimatedItbiCents,estimatedRegistryCents:item.estimatedRegistryCents,estimatedOtherCostsCents:item.estimatedOtherCostsCents,notes:item.notes,openedAt:item.openedAt}}
+const LIST_PATH = "/registro?ferramenta=balancete&aba=processos";
+type CostTarget = "ITBI" | "REGISTRY_FEES";
+type Dialogs =
+  | { kind: "delete" }
+  | { kind: "receipt" } | { kind: "finalize" } | { kind: "payment"; request: OperationalPaymentRequest }
+  | { kind: "void"; transaction: RegistrationFinancialTransaction }
+  | { kind: "transaction"; editing: RegistrationFinancialTransaction | null; type: RegistrationFinancialTransactionType }
+  | null;
 
-export function RegistrationFinancialEditorPage({caseId}:{caseId:string|null}){
-  const [input,setInput]=useState(BLANK);const [record,setRecord]=useState<RegistrationFinancialCase|null>(null);const [transactions,setTransactions]=useState<RegistrationFinancialTransaction[]>([]);const [editing,setEditing]=useState<RegistrationFinancialTransaction|null>(null);const [step,setStep]=useState(1);const [feeUnlocked,setFeeUnlocked]=useState(false);const [loading,setLoading]=useState(Boolean(caseId));const [saving,setSaving]=useState(false);const [message,setMessage]=useState("");const [paymentRequest,setPaymentRequest]=useState<OperationalPaymentRequest|null>(null);const [suggestions,setSuggestions]=useState({referrals:[] as string[],bankBranches:[] as string[],registryOffices:[] as string[]});
+export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) {
+  const [record, setRecord] = useState<RegistrationFinancialCase | null>(null);
+  const [input, setInput] = useState<RegistrationFinancialCaseInput | null>(null);
+  const [transactions, setTransactions] = useState<RegistrationFinancialTransaction[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [message, setMessage] = useState("");
+  const [dialog, setDialog] = useState<Dialogs>(null);
+  const [draft, setDraft] = useState<RegistrationFinancialCaseInput | null>(null);
+  const [suggestions, setSuggestions] = useState({ referrals: [] as string[], bankBranches: [] as string[], registryOffices: [] as string[] });
+  const { confirm, element: confirmDialog } = useConfirm();
   const locked = Boolean(record?.archivedAt || record?.financialFinalizedAt);
-  const [bank, setBank] = useState("");
-  const [receiptDate, setReceiptDate] = useState("");
-  const draft = useMemo(() => ({
-    id: "new", ownerId: "", controlNumber: null, operationalStatusUpdatedAt: null,
-    financialFinalizedAt: null, archivedAt: null, createdAt: "", updatedAt: "", ...record, ...input
-  }), [record, input]);
-  const posted = calculateRegistrationFinancialMetrics(draft, transactions);
-  const pending = locked ? null : collectionReceipt(input, posted);
-  const receipt = pending && { ...pending, date: receiptDate || pending.date, bank: pending.advisory ? bank.trim() : "" };
-  const metrics = receipt ? calculateRegistrationFinancialMetrics(draft, transactions, receipt) : posted;
-  async function load(id=caseId){if(!id)return;setLoading(true);try{const detail=await getMyFinancialCaseById(id);setBank("");setReceiptDate("");setRecord(detail.financialCase);setInput(toInput(detail.financialCase));setTransactions(detail.transactions);setMessage("");}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível carregar o processo.");}finally{setLoading(false)}}
-  useEffect(()=>{void load();void listRegistrationOperationalSuggestions().then(setSuggestions).catch(()=>undefined)},[caseId]);
-  function set<K extends keyof RegistrationFinancialCaseInput>(key:K,value:RegistrationFinancialCaseInput[K]){setInput(current=>({...current,[key]:value}))}
-  function setPaymentStatus(value:RegistrationFinancialCaseInput["paymentStatus"]){const expected=value==="FULL_PAYMENT"?"FULL_PAYMENT_TO_GOODCREDIT":value==="ADVISORY_ONLY"?"ADVISORY_ONLY":null;if(expected&&expected!==input.operationMode&&window.confirm("O status de pagamento selecionado não corresponde à modalidade atual do balancete. Deseja atualizar a modalidade?"))setInput(current=>({...current,paymentStatus:value,operationMode:expected}));else set("paymentStatus",value)}
-  function selectOperationalPayment(target:"ITBI"|"REGISTRY_FEES",status:string){if(status==="PAID_BY_GOODCREDIT"||status==="PAID_BY_CLIENT"){if(!caseId){setMessage("Crie o processo antes de registrar o pagamento e a movimentação financeira correspondente.");return;}setPaymentRequest({caseId,clientName:input.clientName,target,payer:status==="PAID_BY_GOODCREDIT"?"GOODCREDIT":"CLIENT",suggestedAmountCents:target==="ITBI"?input.itbiAmountCents:input.registryCostsCents});return;}if(target==="ITBI")set("itbiPaymentStatus",status as RegistrationFinancialCaseInput["itbiPaymentStatus"]);else set("registryCostsPaymentStatus",status as RegistrationFinancialCaseInput["registryCostsPaymentStatus"])}
-  async function save(){
-    if (receipt && !window.confirm(`Confirmar entrada de ${formatCentsBRL(receipt.advisory + receipt.costs)} em ${receipt.date.split("-").reverse().join("/")}?`)) return;
-    const errors=validateRegistrationFinancialCase(input);if(errors.length){setMessage(errors.join(" "));return}setSaving(true);try{if(!caseId){const id=await createFinancialCase(input, receipt);navigateRegistration(registrationFinancialEditorPath(id),true)}else{await updateFinancialCase(caseId,input, receipt);await load(caseId);setMessage("Processo salvo.")}}catch(error){setMessage(error instanceof Error?error.message:"Não foi possível salvar o processo.")}finally{setSaving(false)}}
-  async function submitTransaction(value:RegistrationFinancialTransactionInput){if(!caseId)throw new Error("Salve o processo antes.");if(editing)await updateFinancialTransaction(editing.id,value);else await createFinancialTransaction(caseId,value);setEditing(null);await load(caseId)}
-  async function toggleFinalized(){if(!caseId||!record)return;const reopening=Boolean(record.financialFinalizedAt);if(!window.confirm(reopening?"Deseja reabrir este processo?":"Deseja finalizar a conciliação financeira?"))return;if(reopening)await reopenFinancialCase(caseId);else await finalizeFinancialCase(caseId);await load(caseId)}
-  async function toggleArchived(){if(!caseId||!record)return;const restoring=Boolean(record.archivedAt);if(!restoring&&!window.confirm("Deseja arquivar este processo?"))return;if(restoring)await restoreFinancialCase(caseId);else await archiveFinancialCase(caseId);await load(caseId)}
-  async function confirmPayment(value:{amountCents:number;date:string;paymentMethod:string;reference:string;notes:string}){if(!paymentRequest)return;await registerOperationalPayment({...paymentRequest,...value});
-    const detail = await getMyFinancialCaseById(paymentRequest.caseId);
-    const saved = detail.financialCase;
-    setRecord(saved);
-    setTransactions(detail.transactions);
-    setInput(current => paymentRequest.target === "ITBI"
-      ? {...current, itbiAmountCents:saved.itbiAmountCents, itbiPaymentStatus:saved.itbiPaymentStatus}
-      : {...current, registryCostsCents:saved.registryCostsCents, registryCostsPaymentStatus:saved.registryCostsPaymentStatus});
+
+  const autosave = useRegistrationCaseAutosave({
+    caseId, input: input ?? ({} as RegistrationFinancialCaseInput), enabled: Boolean(record && input) && !locked,
+    onSaved: useCallback((saved: RegistrationFinancialCase) => setRecord(saved), [])
+  });
+  const { reset } = autosave;
+
+  const load = useCallback(async () => {
+    try {
+      const detail = await getMyFinancialCaseById(caseId);
+      const fresh = toCaseInput(detail.financialCase);
+      setRecord(detail.financialCase);
+      setTransactions(detail.transactions);
+      setInput(fresh);
+      reset(fresh, detail.financialCase.updatedAt);
+      setLoadError("");
+      const stored = localStorage.getItem(caseDraftKey(caseId));
+      const kept = stored ? (JSON.parse(stored) as { input: RegistrationFinancialCaseInput }).input : null;
+      setDraft(kept && JSON.stringify(kept) !== JSON.stringify(fresh) ? kept : null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Não foi possível carregar o processo.");
+    }
+  }, [caseId, reset]);
+  useEffect(() => { void load(); void listRegistrationOperationalSuggestions().then(setSuggestions).catch(() => undefined); }, [load]);
+
+  const current = useMemo(() => (record && input ? { ...record, ...input } : null), [record, input]);
+  const metrics = useMemo(() => (current ? calculateRegistrationFinancialMetrics(current, transactions) : null), [current, transactions]);
+  if (loadError && !record) return <Alert tone="error">{loadError}</Alert>;
+  if (!record || !input || !current || !metrics) return <div className="surface p-10 text-center text-sm text-ink-muted">Carregando processo...</div>;
+  const collection = deriveCollectionStatus(current, metrics);
+  const live = activeTransactions(transactions);
+
+  function set<K extends keyof RegistrationFinancialCaseInput>(key: K, value: RegistrationFinancialCaseInput[K]) {
+    setInput((value_) => (value_ ? { ...value_, [key]: value } : value_));
   }
-  if(loading)return <div className="rounded-lg border bg-white p-10 text-center text-sm text-slate-500">Carregando processo...</div>;
-  const inputClass="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-goodgreen-500 focus:ring-4 focus:ring-goodgreen-500/10 disabled:bg-slate-100";
-  const identification=<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><Text label="Cliente *" value={input.clientName} onChange={v=>set("clientName",v)} disabled={locked}/><Text label="Referência do processo" value={input.processReference} onChange={v=>set("processReference",v)} disabled={locked}/><Field label="Data de assinatura"><input type="date" value={input.signingDate??""} onChange={e=>set("signingDate",e.target.value||null)} disabled={locked} className={inputClass}/></Field><Text label="Indicação" value={input.referralSource} onChange={v=>set("referralSource",v)} disabled={locked} list="referral-list"/><Text label="Agência/Banco" value={input.bankBranch} onChange={v=>set("bankBranch",v)} disabled={locked} list="bank-list"/><Select label="IQ" value={input.iqStatus??""} options={IQ_STATUS_LABELS} onChange={v=>set("iqStatus",v as RegistrationFinancialCaseInput["iqStatus"])} disabled={locked}/><Select label="Modalidade" value={input.operationMode} options={REGISTRATION_FINANCIAL_MODE_LABELS} onChange={v=>set("operationMode",v as RegistrationFinancialCaseInput["operationMode"])} disabled={locked||transactions.length>0}/><Text label="Cidade" value={input.city} onChange={v=>set("city",v)} disabled={locked}/></div>;
-  const payments=<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><Select label="Status de pagamento" value={input.paymentStatus??""} options={PAYMENT_STATUS_LABELS} onChange={v=>setPaymentStatus(v as RegistrationFinancialCaseInput["paymentStatus"])} disabled={locked}/><Select label="Cobrança" value={input.collectionStatus??""} options={COLLECTION_STATUS_LABELS} onChange={v=>setInput(current=>({...current, collectionStatus:v as RegistrationFinancialCaseInput["collectionStatus"], paymentStatus:v==="ALREADY_PAID" && (!current.paymentStatus || ["NO_PAYMENT","TO_CHARGE"].includes(current.paymentStatus)) ? (current.agreedTotalCents && current.operationMode !== "ADVISORY_ONLY" ? "FULL_PAYMENT" : "ADVISORY_ONLY") : current.paymentStatus}))} disabled={locked}/><Money label="Assessoria prevista" value={input.advisoryFeeExpectedCents} onChange={v=>set("advisoryFeeExpectedCents",v)} disabled={locked||!feeUnlocked}/>{!feeUnlocked&&!locked&&<button type="button" onClick={()=>{if(window.confirm("Deseja alterar o valor padrão da assessoria?"))setFeeUnlocked(true)}} className="self-end rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold">Alterar assessoria</button>}
-    <div className="col-span-full grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-2">
-      <h3 className="col-span-full font-bold">Lucratividade do cliente</h3>
-      <Money label="Total combinado ou reembolso (inclui assessoria)" value={input.agreedTotalCents ?? 0} onChange={v=>set("agreedTotalCents",v)} disabled={locked}/>
-      <Text label="Quem paga ou reembolsa" value={input.payerName ?? ""} onChange={v=>set("payerName",v)} disabled={locked}/>
-      <p className="col-span-full text-sm text-slate-600">Informe o total uma única vez. Marque “Já Pago” somente após o recebimento. Para prever despesas, selecione “A pagar pela GoodCredit” no ITBI ou nas custas.</p>
-      <div className="col-span-full flex flex-wrap gap-x-8 gap-y-2 text-sm">
-        <p>Lucro previsto <strong className={(posted.projectedProfitCents ?? 0) < 0 ? "text-rose-700" : "text-goodgreen-700"}>{posted.projectedProfitCents == null ? "—" : formatCentsBRL(posted.projectedProfitCents)}</strong></p>
-        <p>Despesas a pagar <strong>{formatCentsBRL(posted.plannedExpensesCents)}</strong></p>
-        <p>A receber <strong>{formatCentsBRL(posted.outstandingTotalCents)}</strong></p>
-        <p>Resultado de caixa <strong>{formatCentsBRL(posted.cashResultCents)}</strong></p>
+
+  /** Money actions run on the saved case: save what is typed first, then reload what the server now has. */
+  async function act(run: () => Promise<void>) {
+    setMessage("");
+    await autosave.flush();
+    if (!autosave.isClean()) throw new Error("As últimas alterações não foram salvas. Resolva o aviso abaixo do título antes de mexer em valores.");
+    await run();
+    await load();
+  }
+
+  async function leave() { await autosave.flush(); navigateRegistration(LIST_PATH); }
+
+  async function prepareDelete() {
+    await autosave.flush();
+    if (!autosave.isClean()) {
+      setMessage("Confira as alterações não salvas ou recarregue o processo antes de excluir.");
+      return;
+    }
+    setMessage("");
+    setDialog({ kind: "delete" });
+  }
+
+  async function removeCase() {
+    await deleteFinancialCase(caseId, record!.updatedAt);
+    try { localStorage.removeItem(caseDraftKey(caseId)); }
+    finally { navigateRegistration(LIST_PATH, true); }
+  }
+
+  async function changeMode(next: RegistrationFinancialCaseInput["operationMode"]) {
+    if (next === input!.operationMode) return;
+    const check = canChangeOperationMode(transactions, next);
+    if (!check.allowed) { setMessage(check.reason); return; }
+    if (live.length && !(await confirm({ title: "Mudar a modalidade?", message: "Este processo já tem lançamentos. Mudar a modalidade muda o que é cobrado do cliente.", confirmLabel: "Mudar modalidade" }))) return;
+    set("operationMode", next);
+  }
+
+  async function changeCostStatus(target: CostTarget, status: string) {
+    const amount = target === "ITBI" ? input!.itbiAmountCents : input!.registryCostsCents;
+    if (status === "PAID_BY_GOODCREDIT" || status === "PAID_BY_CLIENT") {
+      setDialog({ kind: "payment", request: { caseId, clientName: input!.clientName, target, payer: status === "PAID_BY_GOODCREDIT" ? "GOODCREDIT" : "CLIENT", suggestedAmountCents: amount } });
+      return;
+    }
+    const reference = target === "ITBI" ? "AUTO:ITBI" : "AUTO:REGISTRY_FEES";
+    const posted = live.find((item) => item.referenceNumber === reference);
+    const key = target === "ITBI" ? "itbiPaymentStatus" : "registryCostsPaymentStatus";
+    if (posted) {
+      const labels: Record<string, string> = target === "ITBI" ? ITBI_PAYMENT_STATUS_LABELS : REGISTRY_COSTS_PAYMENT_STATUS_LABELS;
+      if (!(await confirm({ title: "Cancelar o pagamento registrado?", message: `Já existe um pagamento registrado de ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(posted.amountCents / 100)}. Mudar para "${labels[status]}" cancela esse lançamento.`, confirmLabel: "Cancelar lançamento", danger: true }))) return;
+      try { await act(() => voidFinancialTransaction(posted.id, `Pagamento alterado para ${labels[status]}`)); }
+      catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível alterar o pagamento."); return; }
+    }
+    set(key, status as RegistrationFinancialCaseInput[typeof key]);
+  }
+
+  function changeSellerPayment(status: RegistrationFinancialCaseInput["sellerPaymentStatus"]) {
+    setInput((value) => value && ({ ...value, sellerPaymentStatus: status, sellerPaymentDate: status === "PAID" && !value.sellerPaymentDate ? todayInSaoPaulo() : value.sellerPaymentDate }));
+  }
+
+  async function toggleArchived() {
+    const restoring = Boolean(record!.archivedAt);
+    if (!restoring && !(await confirm({ title: "Arquivar este processo?", message: "Ele sai da lista principal, mas continua no relatório.", confirmLabel: "Arquivar" }))) return;
+    try { await act(() => (restoring ? restoreFinancialCase(caseId) : archiveFinancialCase(caseId))); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível arquivar."); }
+  }
+  async function reopen() {
+    if (!(await confirm({ title: "Reabrir este processo?", message: "Ele volta a aceitar alterações e lançamentos.", confirmLabel: "Reabrir" }))) return;
+    try { await act(() => reopenFinancialCase(caseId)); } catch (error) { setMessage(error instanceof Error ? error.message : "Não foi possível reabrir."); }
+  }
+
+  const manualCollection = input.collectionStatus === "CHARGE_SENT" || input.collectionStatus === "DO_NOT_CHARGE" ? input.collectionStatus : "";
+  const automaticLabel = (() => { const auto = deriveCollectionStatus({ collectionStatus: null }, metrics); return auto ? DERIVED_COLLECTION_LABELS[auto] : "nada a cobrar"; })();
+  const single = [{ id: caseId, label: `Nº ${record.controlNumber ?? "—"} · ${input.clientName}`, operationMode: input.operationMode }];
+
+  return (
+    <div className="space-y-5">
+      <datalist id="referral-list">{suggestions.referrals.map((value) => <option key={value} value={value} />)}</datalist>
+      <datalist id="bank-list">{suggestions.bankBranches.map((value) => <option key={value} value={value} />)}</datalist>
+      <datalist id="registry-list">{suggestions.registryOffices.map((value) => <option key={value} value={value} />)}</datalist>
+
+      <div>
+        <button type="button" onClick={() => void leave()} className="-ml-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-400/60">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />Processos
+        </button>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="truncate text-2xl font-semibold text-ink">Nº {record.controlNumber ?? "—"} · {input.clientName || "Sem nome"}</h2>
+            <SaveIndicator status={locked ? "IDLE" : autosave.status} savedAt={autosave.savedAt} message={autosave.message} locked={locked} onRetry={() => void autosave.retry()} onReload={() => void load()} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void autosave.flush().then(() => generateRegistrationFinancialPdf({ financialCase: current, transactions, metrics }))}>Baixar PDF</Button>
+            {!record.archivedAt && (record.financialFinalizedAt ? <Button onClick={() => void reopen()}>Reabrir</Button> : <Button onClick={() => setDialog({ kind: "finalize" })}>Finalizar processo</Button>)}
+            <Button onClick={() => void toggleArchived()}>{record.archivedAt ? "Restaurar" : "Arquivar"}</Button>
+            <Button variant="danger" onClick={() => void prepareDelete()}>Excluir cliente</Button>
+          </div>
+        </div>
       </div>
+
+      {draft && !locked && <Alert>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>Há alterações deste processo que não chegaram a ser salvas neste navegador.</span>
+          <span className="flex gap-2">
+            <Button size="sm" variant="primary" onClick={() => { setInput(draft); setDraft(null); }}>Recuperar</Button>
+            <Button size="sm" onClick={() => { localStorage.removeItem(caseDraftKey(caseId)); setDraft(null); }}>Descartar</Button>
+          </span>
+        </div>
+      </Alert>}
+      {message && <Alert>{message}</Alert>}
+      {locked && <Alert tone="info">Processo {record.archivedAt ? "arquivado" : "finalizado"}. Para alterar, {record.archivedAt ? "restaure" : "reabra"} o processo.</Alert>}
+
+      <FinancialSummary metrics={metrics} collection={collection}
+        action={!locked && metrics.outstandingTotalCents > 0 && <Button variant="primary" onClick={() => setDialog({ kind: "receipt" })}>Registrar recebimento</Button>} />
+
+      <Section title="Cliente">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Cliente" className="xl:col-span-2" error={!input.clientName.trim() ? "Informe o nome do cliente." : undefined}><Text value={input.clientName} onChange={(value) => set("clientName", value)} disabled={locked} /></Field>
+          <Field label="Referência do processo"><Text value={input.processReference} onChange={(value) => set("processReference", value)} disabled={locked} /></Field>
+          <Field label="Cidade"><Text value={input.city} onChange={(value) => set("city", value)} disabled={locked} /></Field>
+          <Field label="Data de assinatura"><DateInput value={input.signingDate} onChange={(value) => set("signingDate", value)} disabled={locked} /></Field>
+          <Field label="Indicação"><Text value={input.referralSource} onChange={(value) => set("referralSource", value)} disabled={locked} list="referral-list" /></Field>
+          <Field label="Agência/Banco"><Text value={input.bankBranch} onChange={(value) => set("bankBranch", value)} disabled={locked} list="bank-list" /></Field>
+          <Field label="IQ"><SelectInput value={input.iqStatus} options={IQ_STATUS_LABELS} onChange={(value) => set("iqStatus", value)} disabled={locked} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Valores">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="text-[13px] font-medium text-ink-soft">Modalidade</span>
+            <div className={locked ? "pointer-events-none opacity-60" : ""}>
+              <SegmentedControl label="Modalidade" fill value={input.operationMode} onChange={(next) => void changeMode(next)} options={[
+                { value: "FULL_PAYMENT_TO_GOODCREDIT", label: "Pagamento total" }, { value: "ADVISORY_ONLY", label: "Somente assessoria" }
+              ]} />
+            </div>
+          </div>
+          <Field label="Status de pagamento"><SelectInput value={input.paymentStatus} options={PAYMENT_STATUS_LABELS} onChange={(value) => set("paymentStatus", value)} disabled={locked} /></Field>
+          <Field label="Cobrança">
+            <SelectInput<"" | "CHARGE_SENT" | "DO_NOT_CHARGE"> value={manualCollection} placeholder={null} disabled={locked}
+              onChange={(value) => set("collectionStatus", value || null)}
+              options={[["", `Automática: ${automaticLabel}`], ...Object.entries(MANUAL_COLLECTION_LABELS) as Array<["CHARGE_SENT" | "DO_NOT_CHARGE", string]>]} />
+          </Field>
+          <Field label="Assessoria"><FinancialMoneyInput valueCents={input.advisoryFeeExpectedCents} onChange={(value) => set("advisoryFeeExpectedCents", value)} disabled={locked} /></Field>
+          <Field label="Preço fechado com o cliente" hint="Já com a assessoria. Deixe vazio se não houver."><FinancialMoneyInput valueCents={input.agreedTotalCents ?? 0} onChange={(value) => set("agreedTotalCents", value)} disabled={locked} /></Field>
+          <Field label="Quem paga ou reembolsa" className="sm:col-span-2"><Text value={input.payerName ?? ""} onChange={(value) => set("payerName", value)} disabled={locked} /></Field>
+        </div>
+      </Section>
+
+      <Section title="ITBI e cartório">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Valor do ITBI"><FinancialMoneyInput valueCents={input.itbiAmountCents} onChange={(value) => set("itbiAmountCents", value)} disabled={locked || input.itbiPaymentStatus === "PAID_BY_GOODCREDIT" || input.itbiPaymentStatus === "PAID_BY_CLIENT"} /></Field>
+          <Field label="Pagamento do ITBI"><SelectInput value={input.itbiPaymentStatus} options={ITBI_PAYMENT_STATUS_LABELS} onChange={(value) => void changeCostStatus("ITBI", value)} disabled={locked} /></Field>
+          <Field label="Valor das custas"><FinancialMoneyInput valueCents={input.registryCostsCents} onChange={(value) => set("registryCostsCents", value)} disabled={locked || input.registryCostsPaymentStatus === "PAID_BY_GOODCREDIT" || input.registryCostsPaymentStatus === "PAID_BY_CLIENT"} /></Field>
+          <Field label="Pagamento das custas"><SelectInput value={input.registryCostsPaymentStatus} options={REGISTRY_COSTS_PAYMENT_STATUS_LABELS} onChange={(value) => void changeCostStatus("REGISTRY_FEES", value)} disabled={locked} /></Field>
+          <Field label="Cartório" className="sm:col-span-2"><Text value={input.registryOffice} onChange={(value) => set("registryOffice", value)} disabled={locked} list="registry-list" /></Field>
+          <Field label="Protocolo" className="sm:col-span-2"><Text value={input.protocolReference} onChange={(value) => set("protocolReference", value)} disabled={locked} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Andamento">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Status operacional" className="sm:col-span-3"><textarea value={input.operationalStatus} onChange={(event) => set("operationalStatus", event.target.value)} disabled={locked} className={TEXTAREA} /></Field>
+          <Field label="Entrega no banco"><DateInput value={input.bankDeliveryDate} onChange={(value) => set("bankDeliveryDate", value)} disabled={locked} /></Field>
+          <Field label="Pagamento ao vendedor"><SelectInput value={input.sellerPaymentStatus} options={SELLER_PAYMENT_STATUS_LABELS} onChange={changeSellerPayment} disabled={locked} /></Field>
+          <Field label="Data do pagamento ao vendedor"><DateInput value={input.sellerPaymentDate} onChange={(value) => set("sellerPaymentDate", value)} disabled={locked} /></Field>
+          <Field label="Observações" className="sm:col-span-3"><textarea value={input.notes} onChange={(event) => set("notes", event.target.value)} disabled={locked} className={TEXTAREA} /></Field>
+        </div>
+      </Section>
+
+      <Section title={`Lançamentos (${live.length})`} actions={!locked && <Button size="sm" onClick={() => setDialog({ kind: "transaction", editing: null, type: "EXPENSE" })}>Novo lançamento</Button>}>
+        <FinancialTimeline transactions={transactions} disabled={locked}
+          onEdit={(item) => setDialog({ kind: "transaction", editing: item, type: item.transactionType })}
+          onVoid={(item) => setDialog({ kind: "void", transaction: item })} />
+      </Section>
+
+      {dialog?.kind === "delete" && <DeleteCaseDialog financialCase={record} count={transactions.length}
+        onClose={() => setDialog(null)} onConfirm={removeCase} />}
+      {dialog?.kind === "receipt" && <ReceiptDialog financialCase={current} metrics={metrics} onClose={() => setDialog(null)}
+        onConfirm={(value) => act(() => createFinancialTransaction(caseId, value))} />}
+      {dialog?.kind === "finalize" && <FinalizeDialog metrics={metrics} onClose={() => setDialog(null)} onConfirm={() => act(() => finalizeFinancialCase(caseId))} />}
+      {dialog?.kind === "payment" && <OperationalPaymentDialog request={dialog.request} onClose={() => setDialog(null)}
+        onConfirm={(value) => act(() => registerOperationalPayment({ ...dialog.request, ...value }))} />}
+      {dialog?.kind === "void" && <VoidDialog transaction={dialog.transaction} onClose={() => setDialog(null)}
+        onConfirm={(reason) => act(() => voidFinancialTransaction(dialog.transaction.id, reason))} />}
+      {dialog?.kind === "transaction" && <TransactionDialog editing={dialog.editing} initialType={dialog.type} cases={single} onClose={() => setDialog(null)}
+        onSubmit={(id, value) => act(() => (dialog.editing ? updateFinancialTransaction(dialog.editing.id, value) : createFinancialTransaction(id, value)))} />}
+      {confirmDialog}
     </div>
-    {receipt && <div className="col-span-full grid gap-3 rounded-lg bg-green-50 p-4 text-sm md:grid-cols-2">
-      <p className="col-span-full">Prévia da entrada ao salvar · Assessoria {formatCentsBRL(receipt.advisory)} · Custas {formatCentsBRL(receipt.costs)}</p>
-      <label>Data do recebimento<input type="date" className={inputClass} value={receipt.date} onChange={e=>setReceiptDate(e.target.value)}/></label>
-      {receipt.advisory > 0 && <label>Banco de destino da assessoria<input className={inputClass} maxLength={100} value={bank} onChange={e=>setBank(e.target.value)}/></label>}
-    </div>}
-  </div>;
-  const registry=<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><Money label="Valor do ITBI" value={input.itbiAmountCents} onChange={v=>set("itbiAmountCents",v)} disabled={locked}/><Select label="Pagamento do ITBI" value={input.itbiPaymentStatus??""} options={ITBI_PAYMENT_STATUS_LABELS} onChange={v=>selectOperationalPayment("ITBI",v)} disabled={locked}/><Text label="Cartório" value={input.registryOffice} onChange={v=>set("registryOffice",v)} disabled={locked} list="registry-list"/><Text label="Protocolo" value={input.protocolReference} onChange={v=>set("protocolReference",v)} disabled={locked}/><Money label="Valor das custas" value={input.registryCostsCents} onChange={v=>set("registryCostsCents",v)} disabled={locked}/><Select label="Pagamento das custas" value={input.registryCostsPaymentStatus??""} options={REGISTRY_COSTS_PAYMENT_STATUS_LABELS} onChange={v=>selectOperationalPayment("REGISTRY_FEES",v)} disabled={locked}/></div>;
-  const progress=<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><Field label="Status operacional"><textarea value={input.operationalStatus} onChange={e=>set("operationalStatus",e.target.value)} disabled={locked} className="mt-2 min-h-28 w-full rounded-lg border border-slate-300 p-3 text-sm"/></Field><Field label="Entrega no banco"><input type="date" value={input.bankDeliveryDate??""} onChange={e=>set("bankDeliveryDate",e.target.value||null)} disabled={locked} className={inputClass}/></Field><Select label="Pagamento ao vendedor" value={input.sellerPaymentStatus??""} options={SELLER_PAYMENT_STATUS_LABELS} onChange={v=>set("sellerPaymentStatus",v as RegistrationFinancialCaseInput["sellerPaymentStatus"])} disabled={locked}/><Field label="Data do pagamento ao vendedor"><input type="date" value={input.sellerPaymentDate??""} onChange={e=>set("sellerPaymentDate",e.target.value||null)} disabled={locked} className={inputClass}/></Field><Field label="Observações"><textarea value={input.notes} onChange={e=>set("notes",e.target.value)} disabled={locked} className="mt-2 min-h-28 w-full rounded-lg border border-slate-300 p-3 text-sm"/></Field></div>;
-  return <div className="space-y-5"><datalist id="referral-list">{suggestions.referrals.map(v=><option key={v} value={v}/>)}</datalist><datalist id="bank-list">{suggestions.bankBranches.map(v=><option key={v} value={v}/>)}</datalist><datalist id="registry-list">{suggestions.registryOffices.map(v=><option key={v} value={v}/>)}</datalist>
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><button onClick={()=>navigateRegistration("/registro?ferramenta=balancete&aba=processos")} className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-slate-600"><ArrowLeft className="h-4 w-4"/>Voltar ao controle</button><h2 className="text-2xl font-bold">{caseId?`Processo Nº ${record?.controlNumber??"—"}`:"Novo processo"}</h2><p className="mt-1 text-sm text-slate-500">Balancete Cartorial · controle operacional e financeiro</p></div>{record&&<div className="flex flex-wrap gap-2"><button onClick={()=>void generateRegistrationFinancialPdf({financialCase:record,transactions,metrics})} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 text-sm font-bold text-sky-800"><FileDown className="h-4 w-4"/>PDF</button><button onClick={()=>void toggleFinalized()} disabled={Boolean(record.archivedAt)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-bold disabled:opacity-40">{record.financialFinalizedAt?<RotateCcw className="h-4 w-4"/>:<LockKeyhole className="h-4 w-4"/>}{record.financialFinalizedAt?"Reabrir":"Finalizar"}</button><button onClick={()=>void toggleArchived()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-bold">{record.archivedAt?<RotateCcw className="h-4 w-4"/>:<Archive className="h-4 w-4"/>}{record.archivedAt?"Restaurar":"Arquivar"}</button></div>}</div>
-    {message&&<div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{message}</div>}{locked&&<div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Processo {record?.archivedAt?"arquivado":"finalizado"}. Reabra ou restaure para editar.</div>}
-    {!caseId?<><div className="grid grid-cols-4 gap-2">{["Identificação","Pagamento","ITBI e cartório","Revisão"].map((label,index)=><div key={label} className={`rounded-lg border px-2 py-3 text-center text-xs font-bold ${step===index+1?"border-goodgreen-300 bg-goodgreen-50 text-goodgreen-800":"border-slate-200 bg-white text-slate-500"}`}>{index+1}. {label}</div>)}</div><section className="rounded-lg border border-slate-200 bg-white p-5"><h3 className="mb-5 text-lg font-bold">{step===1?"Identificação":step===2?"Situação de pagamento":step===3?"ITBI e cartório":"Revise antes de criar"}</h3>{step===1?identification:step===2?payments:step===3?registry:<div className="space-y-4">{identification}{payments}{registry}<details><summary className="cursor-pointer font-bold">Mais informações</summary><div className="mt-4">{progress}</div></details></div>}<div className="mt-6 flex justify-between"><button disabled={step===1} onClick={()=>setStep(v=>v-1)} className="rounded-lg border px-4 py-2 text-sm font-bold disabled:opacity-30">Voltar</button>{step<4?<button onClick={()=>setStep(v=>v+1)} className="inline-flex items-center gap-2 rounded-lg bg-goodgreen-600 px-4 py-2 text-sm font-bold text-white">Continuar<ChevronRight className="h-4 w-4"/></button>:<button onClick={()=>void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-goodgreen-600 px-4 py-2 text-sm font-bold text-white"><Save className="h-4 w-4"/>{saving?"Criando...":"Criar processo"}</button>}</div></section></>:<>
-      <Accordion title="1. Identificação" open>{identification}</Accordion><Accordion title="2. Pagamentos">{payments}<div className="mt-5"><FinancialSummary metrics={metrics}/></div></Accordion><Accordion title="3. Cartório e protocolo">{registry}</Accordion><Accordion title="4. Andamento">{progress}</Accordion><button onClick={()=>void save()} disabled={locked||saving} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-goodgreen-600 px-4 text-sm font-bold text-white disabled:opacity-50"><Save className="h-4 w-4"/>{saving?"Salvando...":"Salvar alterações"}</button>
-      <details className="rounded-lg border border-slate-200 bg-white"><summary className="cursor-pointer px-5 py-4 font-bold">Movimentações financeiras ({transactions.length})</summary><div className="space-y-5 border-t p-5"><FinancialTransactionForm operationMode={input.operationMode} editing={editing} disabled={locked} onCancelEdit={()=>setEditing(null)} onSubmit={submitTransaction}/><FinancialTimeline transactions={transactions} disabled={locked} onEdit={setEditing}/></div></details>
-    </>}
-    {paymentRequest&&<OperationalPaymentDialog request={paymentRequest} onClose={()=>setPaymentRequest(null)} onConfirm={confirmPayment}/>}</div>
+  );
 }
-function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="text-sm font-semibold text-slate-700">{label}{children}</label>}
-function Text({label,value,onChange,disabled,list}:{label:string;value:string;onChange:(v:string)=>void;disabled:boolean;list?:string}){return <Field label={label}><input list={list} value={value} onChange={e=>onChange(e.target.value)} disabled={disabled} className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-100"/></Field>}
-function Select({label,value,options,onChange,disabled}:{label:string;value:string;options:Record<string,string>;onChange:(v:string)=>void;disabled:boolean}){return <Field label={label}><select value={value} onChange={e=>onChange(e.target.value)} disabled={disabled} className="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100"><option value="">Selecionar</option>{Object.entries(options).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>}
-function Money({label,value,onChange,disabled}:{label:string;value:number;onChange:(v:number)=>void;disabled:boolean}){return <Field label={label}><div className="mt-2"><FinancialMoneyInput valueCents={value} onChange={onChange} disabled={disabled}/></div></Field>}
-function Accordion({title,children,open=false}:{title:string;children:React.ReactNode;open?:boolean}){return <details open={open} className="rounded-lg border border-slate-200 bg-white"><summary className="cursor-pointer px-5 py-4 text-lg font-bold">{title}</summary><div className="border-t p-5">{children}</div></details>}
+
+function Text({ value, onChange, disabled, list }: { value: string; onChange: (value: string) => void; disabled: boolean; list?: string }) {
+  return <input list={list} value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} className={INPUT} autoComplete="off" />;
+}
+
+function SaveIndicator({ status, savedAt, message, locked, onRetry, onReload }: {
+  status: CaseSaveStatus; savedAt: Date | null; message: string; locked: boolean; onRetry: () => void; onReload: () => void;
+}) {
+  let content: ReactNode;
+  if (locked) content = <span className="text-ink-muted">Somente leitura</span>;
+  else if (status === "PENDING" || status === "SAVING") content = <span className="text-ink-muted">Salvando...</span>;
+  else if (status === "SAVED" && savedAt) content = <span className="text-ink-muted">Salvo às {savedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>;
+  else if (status === "INVALID") content = <span className="text-rose-700">Não salvo: {message}</span>;
+  else if (status === "ERROR") content = <span className="text-rose-700">Não foi salvo. <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">Tentar de novo</button></span>;
+  else if (status === "CONFLICT") content = <span className="text-rose-700">{message} <button type="button" onClick={onReload} className="font-semibold underline underline-offset-2">Recarregar</button></span>;
+  else content = <span className="text-ink-muted">As alterações são salvas sozinhas</span>;
+  return <p className="mt-1 min-h-5 text-[13px]" aria-live="polite">{content}</p>;
+}

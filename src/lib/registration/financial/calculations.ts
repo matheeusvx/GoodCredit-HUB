@@ -1,51 +1,71 @@
 import type {
   RegistrationFinancialCase,
   RegistrationFinancialMetrics,
+  RegistrationFinancialOperationMode,
   RegistrationFinancialStatus,
   RegistrationFinancialTransaction
 } from "../../../types/registrationFinancial";
+import { activeTransactions, costKind } from "./categories";
 
 function sum(transactions: RegistrationFinancialTransaction[], predicate: (item: RegistrationFinancialTransaction) => boolean) {
   return transactions.filter(predicate).reduce((total, item) => total + item.amountCents, 0);
 }
 
+type CostFields = Pick<RegistrationFinancialCase, "operationMode" | "itbiAmountCents" | "itbiPaymentStatus" | "registryCostsCents" | "registryCostsPaymentStatus">;
+
+/** ITBI and registry fees the client must send to GoodCredit, in "full payment" mode. */
+export function expectedCostFundsCents(financialCase: CostFields): number {
+  if (financialCase.operationMode !== "FULL_PAYMENT_TO_GOODCREDIT") return 0;
+  const itbi = ["PAID_BY_CLIENT", "EXEMPT", "NOT_APPLICABLE"].includes(financialCase.itbiPaymentStatus ?? "") ? 0 : financialCase.itbiAmountCents;
+  const registry = ["PAID_BY_CLIENT", "NOT_APPLICABLE"].includes(financialCase.registryCostsPaymentStatus ?? "") ? 0 : financialCase.registryCostsCents;
+  return itbi + registry;
+}
+
 export function calculateRegistrationFinancialMetrics(
   financialCase: RegistrationFinancialCase,
-  transactions: RegistrationFinancialTransaction[],
-  preview?: { advisory: number; costs: number } | null
+  allTransactions: RegistrationFinancialTransaction[]
 ): RegistrationFinancialMetrics {
+  const transactions = activeTransactions(allTransactions);
   const income = transactions.filter((item) => item.transactionType === "INCOME");
-  const advisoryReceivedCents = income.reduce((total, item) => total + item.advisoryAllocationCents, preview?.advisory ?? 0);
-  const costFundsReceivedCents = income.reduce((total, item) => total + item.costAllocationCents, preview?.costs ?? 0);
+  const advisoryReceivedCents = income.reduce((total, item) => total + item.advisoryAllocationCents, 0);
+  const costFundsReceivedCents = income.reduce((total, item) => total + item.costAllocationCents, 0);
   const goodCreditExpensesCents = sum(transactions, (item) => item.transactionType === "EXPENSE");
   const directCustomerPaymentsCents = sum(transactions, (item) => item.transactionType === "DIRECT_CUSTOMER_PAYMENT");
   const refundsCents = sum(transactions, (item) => item.transactionType === "REFUND");
   const positiveAdjustmentsCents = sum(transactions, (item) => item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "POSITIVE");
   const negativeAdjustmentsCents = sum(transactions, (item) => item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "NEGATIVE");
   const customerInterestCents = income.reduce((total, item) => total + item.customerInterestCents, 0);
-  const customerTotalPaidCents = income.reduce((total, item) => total + Math.max(item.customerTotalPaidCents, item.amountCents), preview ? preview.advisory + preview.costs : 0);
+  const customerTotalPaidCents = income.reduce((total, item) => total + Math.max(item.customerTotalPaidCents, item.amountCents), 0);
   const advisoryPendingCents = Math.max(financialCase.advisoryFeeExpectedCents - advisoryReceivedCents, 0);
   const costBalanceCents = costFundsReceivedCents + positiveAdjustmentsCents - goodCreditExpensesCents - refundsCents - negativeAdjustmentsCents;
   const availableBalanceCents = Math.max(costBalanceCents, 0);
   const complementRequiredCents = Math.max(-costBalanceCents, 0);
 
-  const plannedExpense = (status: string | null, amount: number, category: string, reference: string) => {
+  const plannedExpense = (status: string | null, amount: number, kind: "ITBI" | "REGISTRY_FEES") => {
     if (status !== "DUE_BY_GOODCREDIT" && status !== "PAID_BY_GOODCREDIT") return 0;
-    const posted = sum(transactions, item => item.transactionType === "EXPENSE" &&
-      (item.referenceNumber === reference || item.category.trim().toLowerCase() === category));
+    const posted = sum(transactions, (item) => item.transactionType === "EXPENSE" && costKind(item) === kind);
     return status === "PAID_BY_GOODCREDIT" && posted > 0 ? 0 : Math.max(0, amount - posted);
   };
   const plannedExpensesCents =
-    plannedExpense(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents, "itbi", "AUTO:ITBI") +
-    plannedExpense(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents, "custas cartorárias", "AUTO:REGISTRY_FEES");
+    plannedExpense(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents, "ITBI") +
+    plannedExpense(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents, "REGISTRY_FEES");
   const agreed = financialCase.agreedTotalCents ?? 0;
   const received = advisoryReceivedCents + costFundsReceivedCents;
   const netExpenses = goodCreditExpensesCents + refundsCents + negativeAdjustmentsCents - positiveAdjustmentsCents;
+  // Without a closed price, the client still owes the cost funds GoodCredit will need, or what it already spent beyond them.
+  const costFundsDueCents = Math.max(0, expectedCostFundsCents(financialCase) - costFundsReceivedCents);
+  const outstandingTotalCents = agreed ? Math.max(0, agreed - received) : advisoryPendingCents + Math.max(costFundsDueCents, complementRequiredCents);
+  // Without a closed price the client reimburses every cost, so the forecast counts what is still
+  // to come in (outstanding) and the costs still to go out (planned, or expected but not yet posted).
+  const postedCostExpensesCents = sum(transactions, (item) => item.transactionType === "EXPENSE" && costKind(item) !== null);
+  const costsStillToPayCents = Math.max(plannedExpensesCents, expectedCostFundsCents(financialCase) - postedCostExpensesCents);
+  const forecastRevenueCents = received + outstandingTotalCents;
   const metricsWithoutStatus = {
     cashResultCents: received - netExpenses,
     plannedExpensesCents,
-    projectedProfitCents: agreed || received ? (agreed || received) - netExpenses - plannedExpensesCents : null,
-    outstandingTotalCents: agreed ? Math.max(0, agreed - received) : advisoryPendingCents + complementRequiredCents,
+    projectedProfitCents: agreed ? agreed - netExpenses - plannedExpensesCents
+      : forecastRevenueCents ? forecastRevenueCents - netExpenses - costsStillToPayCents : null,
+    outstandingTotalCents,
     advisoryReceivedCents,
     advisoryPendingCents,
     costFundsReceivedCents,
@@ -87,10 +107,25 @@ function deriveRegistrationFinancialStatus(
   if (metrics.complementRequiredCents > 0) return "COMPLEMENT_REQUIRED";
   if (finalized && metrics.availableBalanceCents > 0) return "VALUE_TO_REFUND";
   if (metrics.costFundsReceivedCents === 0 && metrics.advisoryReceivedCents === 0) return "AWAITING_PAYMENT";
-  if (metrics.advisoryPendingCents > 0) return "PARTIAL_PAYMENT";
+  if (metrics.advisoryPendingCents > 0 || metrics.outstandingTotalCents > 0) return "PARTIAL_PAYMENT";
   if (metrics.goodCreditExpensesCents > 0) return "COSTS_IN_PROGRESS";
   if (metrics.availableBalanceCents > 0) return "FUNDS_AVAILABLE";
   return metrics.advisoryReceivedCents > 0 && !metrics.costFundsReceivedCents ? "ADVISORY_RECEIVED" : "COSTS_IN_PROGRESS";
+}
+
+/**
+ * Whether the case can switch to `next` without contradicting its entries.
+ * "Advisory only" means GoodCredit never holds cost money, so an entry that did is a blocker.
+ */
+export function canChangeOperationMode(
+  transactions: RegistrationFinancialTransaction[],
+  next: RegistrationFinancialOperationMode
+): { allowed: boolean; reason: string } {
+  if (next !== "ADVISORY_ONLY") return { allowed: true, reason: "" };
+  const holdsCostMoney = activeTransactions(transactions).some((item) => item.transactionType === "INCOME" && item.costAllocationCents > 0);
+  return holdsCostMoney
+    ? { allowed: false, reason: "Este processo já recebeu dinheiro para custas. Cancele essas entradas antes de mudar para Somente assessoria." }
+    : { allowed: true, reason: "" };
 }
 
 export function calculateRegistrationDashboard(records: Array<{ financialCase: RegistrationFinancialCase; metrics: RegistrationFinancialMetrics }>) {

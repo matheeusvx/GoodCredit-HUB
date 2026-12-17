@@ -52,6 +52,24 @@ export const COMPLIANCE_CHECKLIST_ITEMS: ComplianceChecklistItemDefinition[] = [
     order: 18,
     label: "Verificar imóvel impeditivo no IRPF (para PMCMV e/ou uso do FGTS)",
     icon: "FileSearch"
+  },
+  {
+    id: "forms-pdfa-nato-digital",
+    order: 19,
+    label: "Formulários no formato PDF/A (caso seguir em Nato-Digital)",
+    icon: "ClipboardList"
+  },
+  {
+    id: "purchase-value-siopi-damp",
+    order: 20,
+    label: "Valor de compra e venda: SIOPI × DAMP",
+    icon: "ReceiptText"
+  },
+  {
+    id: "valid-appraisal-report",
+    order: 21,
+    label: "Laudo dentro da validade",
+    icon: "FileClock"
   }
 ];
 

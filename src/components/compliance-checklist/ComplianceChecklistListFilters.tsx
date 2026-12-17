@@ -1,4 +1,4 @@
-import { RotateCcw, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import type { ComplianceChecklistListFilters as Filters } from "../../types/complianceChecklist";
 
 interface Props {
@@ -128,7 +128,6 @@ export function ComplianceChecklistListFilters({
             onClick={onClear}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
           >
-            <RotateCcw className="h-4 w-4" />
             Limpar filtros
           </button>
         </div>

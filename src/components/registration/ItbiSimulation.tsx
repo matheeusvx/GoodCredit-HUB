@@ -80,12 +80,6 @@ export function ItbiSimulation() {
 
   return (
     <div id="registration-itbi-panel" role="tabpanel" aria-labelledby="registration-tab-itbi" className="space-y-6">
-      <section>
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-600">Simulação simplificada</p>
-        <h2 className="mt-2 text-xl font-bold text-ink sm:text-2xl">Simulação Simplificada de ITBI</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Selecione a cidade e informe os dados da operação para obter uma estimativa.</p>
-      </section>
-
       <ItbiCitySelector value={city} onChange={selectCity} error={cityError} />
 
       {inDevelopment && selectedCity ? (

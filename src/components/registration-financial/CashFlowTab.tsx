@@ -1,23 +1,103 @@
-import { ArrowDownCircle, ArrowUpCircle, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { REGISTRATION_TRANSACTION_LABELS } from "../../lib/registration/financial/constants";
+import { formatDateBR } from "../../lib/registration/financial/dates";
 import { formatCentsBRL } from "../../lib/registration/financial/money";
 import type { RegistrationFinancialCaseWithMetrics, RegistrationFinancialTransaction, RegistrationFinancialTransactionInput, RegistrationFinancialTransactionType } from "../../types/registrationFinancial";
-import { FinancialTransactionForm } from "./FinancialTransactionForm";
+import { VoidDialog } from "./CaseActionDialogs";
+import { DateInput } from "./DateInput";
+import { TransactionDialog, type CaseOption } from "./FinancialTransactionForm";
+import { Button, Field, INPUT, SelectInput } from "./ui";
 
-export function CashFlowTab({ records, transactions, onCreate, onUpdate }: {
-  records:RegistrationFinancialCaseWithMetrics[]; transactions:RegistrationFinancialTransaction[];
-  onCreate:(caseId:string,input:RegistrationFinancialTransactionInput)=>Promise<void>; onUpdate:(id:string,input:RegistrationFinancialTransactionInput)=>Promise<void>;
+type Dialog = { kind: "new"; type: RegistrationFinancialTransactionType } | { kind: "edit"; item: RegistrationFinancialTransaction } | { kind: "void"; item: RegistrationFinancialTransaction } | null;
+
+export function CashFlowTab({ records, transactions, onSave, onVoid }: {
+  records: RegistrationFinancialCaseWithMetrics[]; transactions: RegistrationFinancialTransaction[];
+  onSave: (caseId: string, input: RegistrationFinancialTransactionInput, editingId: string | null) => Promise<void>;
+  onVoid: (id: string, reason: string) => Promise<void>;
 }) {
-  const [composer,setComposer]=useState<"INCOME"|"EXPENSE"|null>(null); const [caseId,setCaseId]=useState(records.find(r=>!r.financialCase.archivedAt)?.financialCase.id??""); const [editing,setEditing]=useState<RegistrationFinancialTransaction|null>(null);
-  const [start,setStart]=useState("");const [end,setEnd]=useState("");const [client,setClient]=useState("");const [process,setProcess]=useState("");const [type,setType]=useState<"ALL"|RegistrationFinancialTransactionType>("ALL");const [category,setCategory]=useState("");const [method,setMethod]=useState("");
-  const cases=new Map(records.map(record=>[record.financialCase.id,record.financialCase]));
-  const filtered=useMemo(()=>transactions.filter(item=>{const c=cases.get(item.caseId);const processText=`${c?.controlNumber??""} ${c?.processReference??""}`.toLocaleLowerCase("pt-BR");return(!start||item.transactionDate>=start)&&(!end||item.transactionDate<=end)&&(!client||c?.clientName.toLocaleLowerCase("pt-BR").includes(client.toLocaleLowerCase("pt-BR")))&&(!process||processText.includes(process.toLocaleLowerCase("pt-BR")))&&(type==="ALL"||item.transactionType===type)&&(!category||item.category.toLocaleLowerCase("pt-BR").includes(category.toLocaleLowerCase("pt-BR")))&&(!method||item.paymentMethod.toLocaleLowerCase("pt-BR").includes(method.toLocaleLowerCase("pt-BR")));}),[transactions,start,end,client,process,type,category,method,records]);
-  const selected=records.find(record=>record.financialCase.id===caseId);
-  return <section role="tabpanel" className="space-y-5"><div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-2xl font-bold text-ink">Entradas e Saídas</h2><p className="mt-1 text-sm text-slate-600">Registre e consulte o fluxo financeiro dos seus processos.</p></div><div className="flex gap-2"><button onClick={()=>{setComposer("INCOME");setEditing(null)}} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-goodgreen-600 px-4 text-sm font-bold text-white"><ArrowDownCircle className="h-4 w-4"/>Registrar entrada</button><button onClick={()=>{setComposer("EXPENSE");setEditing(null)}} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700"><ArrowUpCircle className="h-4 w-4"/>Registrar saída</button></div></div>
-    {(composer||editing)&&<div className="space-y-3"><label className="block max-w-xl text-sm font-bold text-slate-700">Processo<select value={editing?.caseId??caseId} disabled={Boolean(editing)} onChange={e=>setCaseId(e.target.value)} className="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3"><option value="">Selecione</option>{records.filter(r=>!r.financialCase.archivedAt).map(({financialCase:item})=><option key={item.id} value={item.id}>Nº {item.controlNumber??"—"} · {item.clientName}</option>)}</select></label>{selected||editing?<FinancialTransactionForm operationMode={(editing?cases.get(editing.caseId):selected?.financialCase)?.operationMode??"FULL_PAYMENT_TO_GOODCREDIT"} editing={editing} disabled={false} initialType={composer??editing?.transactionType??"INCOME"} onCancelEdit={()=>{setEditing(null);setComposer(null)}} onSubmit={async input=>{const target=editing?.caseId??caseId;if(!target)throw new Error("Selecione o processo.");if(editing)await onUpdate(editing.id,input);else await onCreate(target,input);setEditing(null);setComposer(null)}}/>:<p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Selecione um processo para continuar.</p>}</div>}
-    <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-7"><Field label="De" type="date" value={start} onChange={setStart}/><Field label="Até" type="date" value={end} onChange={setEnd}/><Field label="Cliente" value={client} onChange={setClient}/><Field label="Processo" value={process} onChange={setProcess}/><label className="text-xs font-bold text-slate-600">Tipo<select value={type} onChange={e=>setType(e.target.value as typeof type)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-2 text-sm"><option value="ALL">Todos</option>{Object.entries(REGISTRATION_TRANSACTION_LABELS).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><Field label="Categoria" value={category} onChange={setCategory}/><Field label="Forma de pagamento" value={method} onChange={setMethod}/></div>
-    {filtered.length===0?<div className="rounded-lg border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">Nenhuma entrada ou saída registrada no período.</div>:<div className="overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{["Data","Cliente","Processo","Tipo","Categoria","Valor operacional","Juros","Pagamento","Banco da assessoria","Observação","Ações"].map(h=><th key={h} className="px-3 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{filtered.map(item=>{const c=cases.get(item.caseId);return <tr key={item.id}><td className="px-3 py-3">{new Date(`${item.transactionDate}T12:00:00`).toLocaleDateString("pt-BR")}</td><td className="px-3 py-3 font-bold">{c?.clientName??"—"}</td><td className="px-3 py-3">{c?.processReference||`Nº ${c?.controlNumber??"—"}`}</td><td className="px-3 py-3">{REGISTRATION_TRANSACTION_LABELS[item.transactionType]}</td><td className="px-3 py-3">{item.category||"—"}</td><td className="px-3 py-3 font-bold">{formatCentsBRL(item.amountCents)}</td><td className="px-3 py-3">{formatCentsBRL(item.customerInterestCents)}</td><td className="px-3 py-3">{item.paymentMethod||"—"}</td><td className="px-3 py-3">{item.depositBank||"—"}</td><td className="max-w-xs px-3 py-3 text-slate-600">{item.notes||item.description||"—"}</td><td className="px-3 py-3"><button onClick={()=>{setEditing(item);setComposer(null);setCaseId(item.caseId)}} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Editar lançamento"><Pencil className="h-4 w-4"/></button></td></tr>})}</tbody></table></div>}
-  </section>;
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [start, setStart] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState<"ALL" | RegistrationFinancialTransactionType>("ALL");
+  const [showVoided, setShowVoided] = useState(false);
+  const cases = useMemo(() => new Map(records.map((record) => [record.financialCase.id, record.financialCase])), [records]);
+  // Finalized or archived cases accept no entries: they are not offered and their entries cannot be edited here.
+  const open = (id: string) => { const item = cases.get(id); return Boolean(item && !item.archivedAt && !item.financialFinalizedAt); };
+  const options: CaseOption[] = records.filter(({ financialCase }) => open(financialCase.id))
+    .map(({ financialCase: item }) => ({ id: item.id, label: `Nº ${item.controlNumber ?? "—"} · ${item.clientName}`, operationMode: item.operationMode }));
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    return transactions.filter((item) => {
+      const owner = cases.get(item.caseId);
+      const text = `${owner?.controlNumber ?? ""} ${owner?.clientName ?? ""} ${owner?.processReference ?? ""} ${item.category} ${item.description} ${item.paymentMethod}`.toLocaleLowerCase("pt-BR");
+      return (showVoided || !item.voidedAt) && (!start || item.transactionDate >= start) && (!end || item.transactionDate <= end)
+        && (!term || text.includes(term)) && (type === "ALL" || item.transactionType === type);
+    });
+  }, [transactions, cases, start, end, search, type, showVoided]);
+
+  return (
+    <section role="tabpanel" aria-label="Entradas e saídas" className="stagger space-y-5">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Buscar" className="min-w-[220px] flex-1"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={INPUT} /></Field>
+        <Field label="De" className="w-36"><DateInput value={start} onChange={setStart} /></Field>
+        <Field label="Até" className="w-36"><DateInput value={end} onChange={setEnd} /></Field>
+        <Field label="Tipo" className="w-52">
+          <SelectInput value={type} placeholder={null} onChange={setType} options={[["ALL", "Todos"], ...Object.entries(REGISTRATION_TRANSACTION_LABELS)] as Array<["ALL" | RegistrationFinancialTransactionType, string]>} />
+        </Field>
+        <label className="inline-flex h-10 cursor-pointer items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" checked={showVoided} onChange={(event) => setShowVoided(event.target.checked)} className="h-4 w-4 accent-goodgreen-600" />Mostrar cancelados
+        </label>
+        <div className="flex gap-2">
+          <Button onClick={() => setDialog({ kind: "new", type: "EXPENSE" })} disabled={!options.length}>Registrar saída</Button>
+          <Button variant="primary" onClick={() => setDialog({ kind: "new", type: "INCOME" })} disabled={!options.length}>Registrar entrada</Button>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? <div className="surface px-6 py-12 text-center text-sm text-ink-muted">{transactions.length ? "Nenhum lançamento com esses filtros." : "Nenhum lançamento ainda."}</div> : (
+        <div className="surface relative overflow-x-auto">
+          <table className="w-full min-w-[960px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[13px] text-ink-muted">
+              <tr>{["Data", "Processo", "Lançamento", "Forma de pagamento", "Valor"].map((header) => <th key={header} className={`px-4 py-2.5 font-medium ${header === "Valor" ? "text-right" : ""}`}>{header}</th>)}<th className="px-4 py-2.5"><span className="sr-only">Ações</span></th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((item) => {
+                const owner = cases.get(item.caseId);
+                const voided = Boolean(item.voidedAt);
+                const outgoing = item.transactionType === "EXPENSE" || item.transactionType === "REFUND" || (item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "NEGATIVE");
+                return (
+                  <tr key={item.id} className={voided ? "text-ink-muted" : ""}>
+                    <td className="whitespace-nowrap px-4 py-3 align-top tabular-nums">{formatDateBR(item.transactionDate)}</td>
+                    <td className="px-4 py-3 align-top"><p className="font-medium text-ink">Nº {owner?.controlNumber ?? "—"} · {owner?.clientName ?? "—"}</p></td>
+                    <td className="px-4 py-3 align-top">
+                      <p className={voided ? "line-through" : "text-ink"}>{REGISTRATION_TRANSACTION_LABELS[item.transactionType]}{item.category ? ` · ${item.category}` : ""}</p>
+                      {(item.description || item.depositBank) && <p className="mt-0.5 text-[13px] text-ink-muted">{[item.description, item.depositBank && `em ${item.depositBank}`].filter(Boolean).join(" · ")}</p>}
+                      {voided && <p className="mt-0.5 text-[13px] text-rose-700">Cancelado em {formatDateBR(item.voidedAt)}{item.voidReason ? `: ${item.voidReason}` : ""}</p>}
+                    </td>
+                    <td className="px-4 py-3 align-top">{item.paymentMethod || "—"}</td>
+                    <td className={`whitespace-nowrap px-4 py-3 text-right align-top font-semibold tabular-nums ${voided ? "line-through" : outgoing ? "text-ink" : "text-goodgreen-700"}`}>{outgoing ? "− " : ""}{formatCentsBRL(item.amountCents)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right align-top">
+                      {!voided && open(item.caseId) && <div className="inline-flex gap-1">
+                        <Button size="sm" variant="quiet" onClick={() => setDialog({ kind: "edit", item })}>Editar</Button>
+                        <Button size="sm" variant="quiet" onClick={() => setDialog({ kind: "void", item })}>Cancelar</Button>
+                      </div>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(dialog?.kind === "new" || dialog?.kind === "edit") && <TransactionDialog
+        editing={dialog.kind === "edit" ? dialog.item : null}
+        initialType={dialog.kind === "new" ? dialog.type : dialog.item.transactionType}
+        cases={dialog.kind === "edit" ? options.filter((option) => option.id === dialog.item.caseId) : options}
+        onClose={() => setDialog(null)}
+        onSubmit={(caseId, input) => onSave(caseId, input, dialog.kind === "edit" ? dialog.item.id : null)} />}
+      {dialog?.kind === "void" && <VoidDialog transaction={dialog.item} onClose={() => setDialog(null)} onConfirm={(reason) => onVoid(dialog.item.id, reason)} />}
+    </section>
+  );
 }
-function Field({label,value,onChange,type="text"}:{label:string;value:string;onChange:(v:string)=>void;type?:string}){return <label className="text-xs font-bold text-slate-600">{label}<input type={type} value={value} onChange={e=>onChange(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/></label>}

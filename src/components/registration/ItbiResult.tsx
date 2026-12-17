@@ -51,8 +51,7 @@ export function ItbiResult({ result }: { result: SimplifiedItbiResult }) {
           <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-600">Simulação simplificada</p>
-          <h3 id="itbi-result-title" className="mt-1 text-lg font-bold text-ink">Resultado da simulação</h3>
+          <h3 id="itbi-result-title" className="text-lg font-bold text-ink">Resultado da simulação</h3>
         </div>
       </div>
       <dl className="mt-5 divide-y divide-slate-100 rounded-lg border border-slate-200">
@@ -64,7 +63,7 @@ export function ItbiResult({ result }: { result: SimplifiedItbiResult }) {
         ))}
       </dl>
       <div className="mt-5 rounded-lg border border-goodgreen-200 bg-goodgreen-50 p-5">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-700">ITBI estimado</p>
+        <p className="text-sm font-semibold text-goodgreen-800">ITBI estimado</p>
         <p className="mt-2 text-3xl font-bold text-goodgreen-800">{formatCurrencyBRL(result.estimatedItbi)}</p>
       </div>
       <div className="mt-5"><ItbiCalculationExplanation result={result} /></div>
