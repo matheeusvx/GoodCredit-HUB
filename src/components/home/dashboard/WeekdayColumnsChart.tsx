@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { WeekdayBucket } from "../../../lib/home/productivity";
 import { Roll } from "../../ui/Roll";
 import { easeOutExpo, useTween } from "./useTween";
@@ -23,6 +23,10 @@ const MAX_BAR = PLOT_HEIGHT - 22;
 const MIN_BAR = 10; // an empty day still shows its foot
 const BAR_MAX_WIDTH = 56;
 const COLUMN_GAP = 8;
+// Hover intent: the day only changes once the pointer rests on a column, so sweeping the mouse
+// across the chart on the way to something else does not replay every animation.
+const HOVER_DELAY_MS = 120;
+const LEAVE_DELAY_MS = 250;
 
 export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: WeekdayBucket[]; windowDays: number; todayCount: number }) {
   const ids = useId().replace(/[^\w-]/g, "");
@@ -34,6 +38,12 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
 
   const [hovered, setHovered] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const scheduleHover = (index: number | null, delay: number) => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHovered(index), delay);
+  };
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const active = hovered ?? selected ?? tallest;
   const isTallest = active === tallest && max > 0;
 
@@ -41,11 +51,14 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
   const heights = useTween(target, { from: values.map(() => 0), delay: 250, stagger: 60, duration: 1000, ease: easeOutExpo });
 
   const day = days[active];
+  const columnWidth = `((100% - ${COLUMN_GAP * (n - 1)}px) / ${n})`;
+  const pillLeft = `(${active} * (${columnWidth} + ${COLUMN_GAP}px))`;
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: n - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     const index = Math.min(n - 1, Math.max(0, next));
+    window.clearTimeout(hoverTimer.current);
     setHovered(null);
     setSelected(index);
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("button")[index]?.focus();
@@ -63,14 +76,13 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
         <p key={isTallest ? "top" : "day"} className="animate-fade text-[13px] text-ink-muted">
           {max === 0 ? "Sem atividade no período" : isTallest ? "Seu dia mais produtivo" : "Atividade na"}
         </p>
-        <p className="mt-0.5 flex items-baseline gap-2">
-          <span key={day?.day} className="animate-rise text-[26px] font-semibold leading-8 tracking-tight text-ink">
-            {day?.long ?? ""}
-          </span>
-          <span className="text-sm text-ink-muted">
-            <Roll value={String(day?.value ?? 0)} /> {day?.value === 1 ? "ação" : "ações"}
-            {total > 0 && <span className="text-slate-400"> · {Math.round(((day?.value ?? 0) / total) * 100)}%</span>}
-          </span>
+        {/* name and count on fixed lines: a longer weekday name must not wrap and shift the card */}
+        <p key={day?.day} className="animate-rise mt-0.5 whitespace-nowrap text-[26px] font-semibold leading-8 tracking-tight text-ink">
+          {day?.long ?? ""}
+        </p>
+        <p className="mt-0.5 whitespace-nowrap text-sm text-ink-muted tabular-nums">
+          <Roll value={String(day?.value ?? 0)} /> {day?.value === 1 ? "ação" : "ações"}
+          {total > 0 && <span className="text-slate-400"> · {Math.round(((day?.value ?? 0) / total) * 100)}%</span>}
         </p>
       </div>
 
@@ -88,7 +100,7 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
           aria-label="Ações por dia da semana"
           className="relative isolate flex"
           style={{ height: PLOT_HEIGHT, gap: COLUMN_GAP }}
-          onPointerLeave={() => setHovered(null)}
+          onPointerLeave={() => scheduleHover(null, LEAVE_DELAY_MS)}
         >
           <svg aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
             <defs>
@@ -121,8 +133,8 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
                 aria-label={`${d.long}: ${d.value} ${d.value === 1 ? "ação" : "ações"}`}
                 aria-pressed={i === active}
                 tabIndex={i === active ? 0 : -1}
-                onPointerEnter={() => setHovered(i)}
-                onClick={() => setSelected(i)}
+                onPointerEnter={() => scheduleHover(i, HOVER_DELAY_MS)}
+                onClick={() => { window.clearTimeout(hoverTimer.current); setHovered(null); setSelected(i); }}
                 onKeyDown={onKeyDown}
                 className="group relative min-w-0 flex-1 cursor-pointer outline-none"
               >
@@ -148,7 +160,7 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
                 </svg>
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute left-1/2 -translate-x-1/2 text-xs tabular-nums transition-colors duration-200 ${
+                  className={`pointer-events-none absolute left-1/2 -translate-x-1/2 text-xs tabular-nums ${
                     lit ? "font-semibold text-goodgreen-700" : "text-ink-muted"
                   }`}
                   style={{ bottom: height + VALUE_GAP, opacity: Math.min(1, height / 12) }}
@@ -166,25 +178,27 @@ export function WeekdayColumnsChart({ days, windowDays, todayCount }: { days: We
           <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-white/0 to-white" />
         </div>
 
-        {/* day labels; the active one sits in a pill that slides along */}
-        <div aria-hidden="true" className="relative mt-2 flex" style={{ gap: COLUMN_GAP }}>
-          <span
-            className="absolute inset-y-0 rounded-lg bg-ink transition-[left] duration-500 ease-out"
-            style={{
-              left: `calc(${active} * ((100% - ${COLUMN_GAP * (n - 1)}px) / ${n} + ${COLUMN_GAP}px))`,
-              width: `calc((100% - ${COLUMN_GAP * (n - 1)}px) / ${n})`
-            }}
-          />
-          {days.map((d, i) => (
-            <span
-              key={d.day}
-              className={`relative flex-1 py-1.5 text-center text-xs transition-colors duration-200 ${
-                i === active ? "font-semibold text-white" : "text-ink-muted"
-              }`}
-            >
-              {d.label}
-            </span>
-          ))}
+        {/* day labels; the active one sits in a pill that slides along. The white labels live in a layer
+            clipped to the pill and move with it, so the active day is never white on white mid-slide. */}
+        <div aria-hidden="true" className="relative mt-2">
+          <div className="flex" style={{ gap: COLUMN_GAP }}>
+            {days.map((d) => (
+              <span key={d.day} className="flex-1 py-1.5 text-center text-xs font-semibold text-ink-muted">
+                {d.label}
+              </span>
+            ))}
+          </div>
+          <span className="absolute inset-y-0 rounded-lg bg-ink transition-[left] duration-500 ease-out" style={{ left: `calc${pillLeft}`, width: `calc${columnWidth}` }} />
+          <div
+            className="absolute inset-0 flex transition-[clip-path] duration-500 ease-out"
+            style={{ gap: COLUMN_GAP, clipPath: `inset(0 calc(100% - ${pillLeft} - ${columnWidth}) 0 calc${pillLeft} round 8px)` }}
+          >
+            {days.map((d) => (
+              <span key={d.day} className="flex-1 py-1.5 text-center text-xs font-semibold text-white">
+                {d.label}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </section>
