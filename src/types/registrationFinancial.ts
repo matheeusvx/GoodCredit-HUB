@@ -15,8 +15,8 @@ export type RegistrationIqStatus =
   | "SANTANDER" | "CAIXA" | "INTER" | "ITAU" | "BRADESCO" | "BANCO_DO_BRASIL" | "NAO";
 export type RegistrationPaymentStatus = "TO_CHARGE" | "FULL_PAYMENT" | "FOLLOWED_ACCOUNT" | "ADVISORY_ONLY" | "NO_PAYMENT";
 export type RegistrationCollectionStatus = "TO_CHARGE" | "ALREADY_PAID" | "NOTHING_PAID" | "DO_NOT_CHARGE" | "CHARGE_SENT";
-export type RegistrationItbiPaymentStatus = "PENDING" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "EXEMPT" | "NOT_APPLICABLE";
-export type RegistrationCostsPaymentStatus = "PENDING" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "NOT_APPLICABLE";
+export type RegistrationItbiPaymentStatus = "PENDING" | "DUE_BY_GOODCREDIT" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "EXEMPT" | "NOT_APPLICABLE";
+export type RegistrationCostsPaymentStatus = "PENDING" | "DUE_BY_GOODCREDIT" | "PAID_BY_GOODCREDIT" | "PAID_BY_CLIENT" | "NOT_APPLICABLE";
 export type RegistrationSellerPaymentStatus = "PENDING" | "IN_PROGRESS" | "PAID" | "NOT_APPLICABLE";
 
 export type RegistrationFinancialStatus =
@@ -60,6 +60,8 @@ export interface RegistrationFinancialCase {
   sellerPaymentStatus: RegistrationSellerPaymentStatus | null;
   sellerPaymentDate: string | null;
   operationMode: RegistrationFinancialOperationMode;
+  agreedTotalCents?: number;
+  payerName?: string;
   advisoryFeeExpectedCents: number;
   estimatedItbiCents: number;
   estimatedRegistryCents: number;
@@ -86,6 +88,7 @@ export interface RegistrationFinancialTransaction {
   customerTotalPaidCents: number;
   adjustmentDirection: RegistrationFinancialAdjustmentDirection | null;
   paymentMethod: string;
+  depositBank?: string;
   installments: number | null;
   installmentAmountCents: number | null;
   cardBrand: string;
@@ -98,6 +101,10 @@ export interface RegistrationFinancialTransaction {
 }
 
 export interface RegistrationFinancialMetrics {
+  projectedProfitCents: number | null;
+  cashResultCents: number;
+  plannedExpensesCents: number;
+  outstandingTotalCents: number;
   advisoryReceivedCents: number;
   advisoryPendingCents: number;
   costFundsReceivedCents: number;
@@ -186,6 +193,7 @@ export interface RegistrationCategorySummary {
 }
 
 export interface RegistrationProcessSummary {
+  projectedProfitCents: number | null;
   caseId: string;
   clientName: string;
   processReference: string;
@@ -219,6 +227,7 @@ export interface RegistrationCashFlowReport {
   healthStatus: RegistrationFinancialHealthStatus;
   healthExplanation: string;
   monthly: RegistrationMonthlyCashFlow[];
+  advisoryByBank: { bank: string; amountCents: number }[];
   categories: RegistrationCategorySummary[];
   processes: RegistrationProcessSummary[];
 }
@@ -245,6 +254,8 @@ export type RegistrationFinancialCaseInput = Pick<
   | "sellerPaymentStatus"
   | "sellerPaymentDate"
   | "operationMode"
+  | "agreedTotalCents"
+  | "payerName"
   | "advisoryFeeExpectedCents"
   | "estimatedItbiCents"
   | "estimatedRegistryCents"

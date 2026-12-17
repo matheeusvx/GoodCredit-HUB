@@ -1,3 +1,5 @@
+import { collectionReceipt } from "../lib/registration/financial/collection";
+import { formatCentsBRL } from "../lib/registration/financial/money";
 import { useCallback, useEffect, useState } from "react";
 import { CashFlowTab } from "../components/registration-financial/CashFlowTab";
 import { ControlProcessesTab } from "../components/registration-financial/ControlProcessesTab";
@@ -24,8 +26,16 @@ export function RegistrationFinancialListPage() {
   async function quickUpdate(id:string,patch:RegistrationOperationalCasePatch){
     const current=records.find(record=>record.financialCase.id===id);if(!current)return;
     if(patch.paymentStatus){const expected=patch.paymentStatus==="FULL_PAYMENT"?"FULL_PAYMENT_TO_GOODCREDIT":patch.paymentStatus==="ADVISORY_ONLY"?"ADVISORY_ONLY":null;if(expected&&expected!==current.financialCase.operationMode&&window.confirm("O status de pagamento selecionado não corresponde à modalidade atual do balancete. Deseja atualizar a modalidade?"))patch={...patch,operationMode:expected};}
+    const paid = patch.collectionStatus === "ALREADY_PAID" ||
+      (patch.paymentStatus === "FULL_PAYMENT" && current.financialCase.collectionStatus === "ALREADY_PAID");
+    const status = current.financialCase.paymentStatus;
+    if (patch.collectionStatus === "ALREADY_PAID" && (!status || status === "NO_PAYMENT" || status === "TO_CHARGE")) patch = {...patch, paymentStatus:current.financialCase.agreedTotalCents && current.financialCase.operationMode !== "ADVISORY_ONLY" ? "FULL_PAYMENT" : "ADVISORY_ONLY"};
+    const receipt = paid ? collectionReceipt({...current.financialCase,...patch}, current.metrics) : null;
+    if (receipt && !window.confirm(`Registrar hoje ${formatCentsBRL(receipt.advisory)} de assessoria e ${formatCentsBRL(receipt.costs)} de custas? Para informar outra data ou o banco, cancele e abra o processo.`)) {
+      throw new DOMException("Recebimento cancelado", "AbortError");
+    }
     const previous=records;setRecords(items=>items.map(record=>record.financialCase.id===id?{...record,financialCase:{...record.financialCase,...patch}}:record));
-    try{await updateFinancialCaseFields(id,patch);await load()}catch(error){setRecords(previous);setMessage(error instanceof Error?error.message:"Não foi possível salvar a alteração.");throw error}
+    try{await updateFinancialCaseFields(id,patch,receipt);await load()}catch(error){setRecords(previous);setMessage(error instanceof Error?error.message:"Não foi possível salvar a alteração.");throw error}
   }
   async function createTransaction(caseId:string,input:RegistrationFinancialTransactionInput){await createFinancialTransaction(caseId,input);await load()}
   async function updateTransaction(id:string,input:RegistrationFinancialTransactionInput){await updateFinancialTransaction(id,input);await load()}

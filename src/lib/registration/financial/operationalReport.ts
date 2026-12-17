@@ -18,8 +18,8 @@ export function calculateOperationalDashboard(
     toCharge: active.filter(({ financialCase }) => financialCase.paymentStatus === "TO_CHARGE" || financialCase.collectionStatus === "TO_CHARGE" || financialCase.collectionStatus === "NOTHING_PAID").length,
     receivedByGoodCreditCents: active.reduce((total, item) => total + item.metrics.advisoryReceivedCents + item.metrics.costFundsReceivedCents, 0),
     pendingItbiOrRegistry: active.filter(({ financialCase }) =>
-      (!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING") ||
-      (!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING")
+      (!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING" || financialCase.itbiPaymentStatus === "DUE_BY_GOODCREDIT") ||
+      (!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING" || financialCase.registryCostsPaymentStatus === "DUE_BY_GOODCREDIT")
     ).length
   };
 }
@@ -85,7 +85,8 @@ export function calculateProcessSummary(
     return {
       caseId: financialCase.id, clientName: financialCase.clientName, processReference: financialCase.processReference,
       receivedCents, paidCents, balanceCents: receivedCents - paidCents,
-      pendingReceivableCents: metrics.advisoryPendingCents + metrics.complementRequiredCents,
+      projectedProfitCents: metrics.projectedProfitCents,
+      pendingReceivableCents: metrics.outstandingTotalCents,
       refundableCents: metrics.status === "VALUE_TO_REFUND" ? metrics.availableBalanceCents : 0,
       status: metrics.status
     };
@@ -104,15 +105,24 @@ export function calculateCashFlowReport(
   const expenses = filteredTransactions.filter((item) => item.transactionType === "EXPENSE");
   const refunds = filteredTransactions.filter((item) => item.transactionType === "REFUND");
   const direct = filteredTransactions.filter((item) => item.transactionType === "DIRECT_CUSTOMER_PAYMENT");
+  const bankTotals = new Map<string, { bank: string; amountCents: number }>();
+  for (const income of incomes) {
+    if (income.advisoryAllocationCents <= 0) continue;
+    const bank = income.depositBank?.trim() || "Não informado";
+    const key = bank.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "");
+    const total = bankTotals.get(key) ?? { bank, amountCents: 0 };
+    total.amountCents += income.advisoryAllocationCents;
+    bankTotals.set(key, total);
+  }
   const netIncomeCents = incomes.reduce((sum, item) => sum + item.amountCents, 0);
   const operationalExpensesCents = expenses.reduce((sum, item) => sum + item.amountCents, 0);
   const refundsCents = refunds.reduce((sum, item) => sum + item.amountCents, 0);
   const netBalanceCents = netIncomeCents - operationalExpensesCents - refundsCents;
-  const receivableCents = filteredRecords.reduce((sum, item) => sum + item.metrics.advisoryPendingCents + item.metrics.complementRequiredCents, 0);
+  const receivableCents = filteredRecords.reduce((sum, item) => sum + item.metrics.outstandingTotalCents, 0);
   const refundableCents = filteredRecords.reduce((sum, item) => sum + (item.metrics.status === "VALUE_TO_REFUND" ? item.metrics.availableBalanceCents : 0), 0);
   const pendingPaymentCents = filteredRecords.reduce((sum, { financialCase }) => sum +
-    ((!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING") ? financialCase.itbiAmountCents : 0) +
-    ((!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING") ? financialCase.registryCostsCents : 0), 0);
+    ((!financialCase.itbiPaymentStatus || financialCase.itbiPaymentStatus === "PENDING" || financialCase.itbiPaymentStatus === "DUE_BY_GOODCREDIT") ? financialCase.itbiAmountCents : 0) +
+    ((!financialCase.registryCostsPaymentStatus || financialCase.registryCostsPaymentStatus === "PENDING" || financialCase.registryCostsPaymentStatus === "DUE_BY_GOODCREDIT") ? financialCase.registryCostsCents : 0), 0);
   const divergenceCount = filteredRecords.filter(({ financialCase, metrics }) => metrics.complementRequiredCents > 0 || financialCase.collectionStatus === "NOTHING_PAID" || financialCase.paymentStatus === "TO_CHARGE").length;
   const paymentWithoutFundsCount = filteredRecords.filter(({ metrics }) => metrics.complementRequiredCents > 0).length;
   const reconciledCount = filteredRecords.filter(({ metrics }) => metrics.status === "CONCILIATED" || metrics.status === "COMPLETED").length;
@@ -149,6 +159,7 @@ export function calculateCashFlowReport(
 
   return {
     netIncomeCents, operationalExpensesCents, refundsCents, netBalanceCents,
+    advisoryByBank: Array.from(bankTotals.values()).sort((a, b) => a.bank.localeCompare(b.bank, "pt-BR")),
     advisoryReceivedCents: incomes.reduce((sum, item) => sum + item.advisoryAllocationCents, 0),
     costFundsReceivedCents: incomes.reduce((sum, item) => sum + item.costAllocationCents, 0),
     itbiPaidCents: expenses.filter((item) => categoryName(item) === "ITBI").reduce((sum, item) => sum + item.amountCents, 0),

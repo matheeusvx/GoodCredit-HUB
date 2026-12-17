@@ -40,6 +40,9 @@ export async function generateRegistrationFinancialPdf(detail: RegistrationFinan
   line(`Modalidade: ${REGISTRATION_FINANCIAL_MODE_LABELS[detail.financialCase.operationMode]}`);
   line(`Status: ${REGISTRATION_FINANCIAL_STATUS_LABELS[detail.metrics.status]}`);
   y += 3; line("Resumo financeiro", 13, true);
+  if (detail.financialCase.agreedTotalCents) line(`Total combinado: ${formatCentsBRL(detail.financialCase.agreedTotalCents)} | Pagador: ${detail.financialCase.payerName || "Não informado"}`);
+  if (detail.metrics.projectedProfitCents != null) line(`Lucro previsto: ${formatCentsBRL(detail.metrics.projectedProfitCents)} | Despesas a pagar: ${formatCentsBRL(detail.metrics.plannedExpensesCents)}`);
+  line(`Resultado de caixa: ${formatCentsBRL(detail.metrics.cashResultCents)} | A receber: ${formatCentsBRL(detail.metrics.outstandingTotalCents)}`);
   line(`Assessoria prevista: ${formatCentsBRL(detail.financialCase.advisoryFeeExpectedCents)} | Recebida: ${formatCentsBRL(detail.metrics.advisoryReceivedCents)} | Pendente: ${formatCentsBRL(detail.metrics.advisoryPendingCents)}`);
   line(`Recursos para custas: ${formatCentsBRL(detail.metrics.costFundsReceivedCents)} | Despesas GoodCredit: ${formatCentsBRL(detail.metrics.goodCreditExpensesCents)}`);
   line(`Saldo disponível: ${formatCentsBRL(detail.metrics.availableBalanceCents)} | Complemento: ${formatCentsBRL(detail.metrics.complementRequiredCents)} | Devoluções: ${formatCentsBRL(detail.metrics.refundsCents)}`);
@@ -50,7 +53,7 @@ export async function generateRegistrationFinancialPdf(detail: RegistrationFinan
   line(`ITBI operacional: ${formatCentsBRL(detail.financialCase.itbiAmountCents)} | Custas operacionais: ${formatCentsBRL(detail.financialCase.registryCostsCents)} | Protocolo: ${detail.financialCase.protocolReference || "Não informado"}`);
   y += 3; line("Histórico de lançamentos", 13, true);
   if (detail.transactions.length === 0) line("Nenhum lançamento registrado.");
-  detail.transactions.forEach((item) => line(`${new Date(`${item.transactionDate}T12:00:00`).toLocaleDateString("pt-BR")} | ${REGISTRATION_TRANSACTION_LABELS[item.transactionType]} | ${formatCentsBRL(item.amountCents)} | ${item.description || item.category || "Sem descrição"}`));
+  detail.transactions.forEach((item) => line(`${new Date(`${item.transactionDate}T12:00:00`).toLocaleDateString("pt-BR")} | ${REGISTRATION_TRANSACTION_LABELS[item.transactionType]} | ${formatCentsBRL(item.amountCents)} | ${item.description || item.category || "Sem descrição"}${item.depositBank ? " | Banco da assessoria: " + item.depositBank : ""}`));
   y += 4; pdf.setTextColor(71, 85, 105); line("Este balancete é um controle operacional interno da GoodCredit. Os valores devem ser conferidos com os comprovantes e documentos oficiais do processo.", 9);
   line(`Gerado em ${new Date().toLocaleString("pt-BR")}.`, 8);
   pdf.save(`balancete-cartorial-${filename(detail.financialCase.clientName)}.pdf`);

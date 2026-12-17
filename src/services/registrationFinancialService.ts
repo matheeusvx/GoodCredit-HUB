@@ -1,3 +1,4 @@
+import type { CollectionReceipt } from "../lib/registration/financial/collection";
 import { requireSupabase } from "../lib/supabase";
 import { calculateRegistrationDashboard, calculateRegistrationFinancialMetrics } from "../lib/registration/financial/calculations";
 import type {
@@ -14,7 +15,7 @@ import type {
 
 type CaseRow = {
   id: string; owner_id: string; client_name: string; process_reference: string | null; registry_office: string | null;
-  city: string | null; operation_mode: RegistrationFinancialCase["operationMode"]; advisory_fee_expected_cents: number;
+  city: string | null; operation_mode: RegistrationFinancialCase["operationMode"]; advisory_fee_expected_cents: number; agreed_total_cents?: number; payer_name?: string | null;
   estimated_itbi_cents: number; estimated_registry_cents: number; estimated_other_costs_cents: number; notes: string | null;
   control_number?: number | null; signing_date?: string | null; referral_source?: string | null; bank_branch?: string | null;
   iq_status?: RegistrationFinancialCase["iqStatus"]; payment_status?: RegistrationFinancialCase["paymentStatus"]; collection_status?: RegistrationFinancialCase["collectionStatus"];
@@ -29,7 +30,7 @@ type TransactionRow = {
   id: string; case_id: string; owner_id: string; transaction_type: RegistrationFinancialTransaction["transactionType"];
   category: string | null; transaction_date: string; amount_cents: number; advisory_allocation_cents: number; cost_allocation_cents: number;
   customer_interest_cents: number; customer_total_paid_cents: number; adjustment_direction: RegistrationFinancialTransaction["adjustmentDirection"];
-  payment_method: string | null; installments: number | null; installment_amount_cents: number | null; card_brand: string | null;
+  deposit_bank: string | null; payment_method: string | null; installments: number | null; installment_amount_cents: number | null; card_brand: string | null;
   beneficiary: string | null; reference_number: string | null; description: string | null; notes: string | null; created_at: string; updated_at: string;
 };
 
@@ -43,6 +44,7 @@ function mapCase(row: CaseRow): RegistrationFinancialCase {
     registryCostsCents: Number(row.registry_costs_cents ?? 0), registryCostsPaymentStatus: row.registry_costs_payment_status ?? null,
     operationalStatus: row.operational_status ?? "", operationalStatusUpdatedAt: row.operational_status_updated_at ?? null,
     bankDeliveryDate: row.bank_delivery_date ?? null, sellerPaymentStatus: row.seller_payment_status ?? null, sellerPaymentDate: row.seller_payment_date ?? null,
+    agreedTotalCents: Number(row.agreed_total_cents ?? 0), payerName: row.payer_name ?? "",
     advisoryFeeExpectedCents: Number(row.advisory_fee_expected_cents), estimatedItbiCents: Number(row.estimated_itbi_cents),
     estimatedRegistryCents: Number(row.estimated_registry_cents), estimatedOtherCostsCents: Number(row.estimated_other_costs_cents), notes: row.notes ?? "",
     financialFinalizedAt: row.financial_finalized_at, openedAt: row.opened_at, archivedAt: row.archived_at, createdAt: row.created_at, updatedAt: row.updated_at
@@ -54,7 +56,7 @@ function mapTransaction(row: TransactionRow): RegistrationFinancialTransaction {
     id: row.id, caseId: row.case_id, ownerId: row.owner_id, transactionType: row.transaction_type, category: row.category ?? "",
     transactionDate: row.transaction_date, amountCents: Number(row.amount_cents), advisoryAllocationCents: Number(row.advisory_allocation_cents),
     costAllocationCents: Number(row.cost_allocation_cents), customerInterestCents: Number(row.customer_interest_cents),
-    customerTotalPaidCents: Number(row.customer_total_paid_cents), adjustmentDirection: row.adjustment_direction, paymentMethod: row.payment_method ?? "",
+    customerTotalPaidCents: Number(row.customer_total_paid_cents), adjustmentDirection: row.adjustment_direction, depositBank: row.deposit_bank ?? "", paymentMethod: row.payment_method ?? "",
     installments: row.installments, installmentAmountCents: row.installment_amount_cents === null ? null : Number(row.installment_amount_cents),
     cardBrand: row.card_brand ?? "", beneficiary: row.beneficiary ?? "", referenceNumber: row.reference_number ?? "", description: row.description ?? "",
     notes: row.notes ?? "", createdAt: row.created_at, updatedAt: row.updated_at
@@ -68,12 +70,14 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id;
 }
 
-function casePayload(input: RegistrationFinancialCaseInput) {
+function casePayload(input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt) {
   return {
+    ...(receipt && { last_collection_receipt: receipt }),
     client_name: input.clientName.trim(), process_reference: input.processReference.trim() || null, registry_office: input.registryOffice.trim() || null,
+    agreed_total_cents: input.agreedTotalCents ?? 0, payer_name: input.payerName?.trim() || null,
     city: input.city.trim() || null, operation_mode: input.operationMode, advisory_fee_expected_cents: input.advisoryFeeExpectedCents,
     signing_date: input.signingDate || null, referral_source: input.referralSource.trim() || null, bank_branch: input.bankBranch.trim() || null,
-    iq_status: input.iqStatus, payment_status: input.paymentStatus, collection_status: input.collectionStatus,
+    iq_status: input.iqStatus, payment_status: receipt && (!input.paymentStatus || ["NO_PAYMENT", "TO_CHARGE"].includes(input.paymentStatus)) ? (receipt.costs ? "FULL_PAYMENT" : "ADVISORY_ONLY") : input.paymentStatus, collection_status: input.collectionStatus,
     itbi_amount_cents: input.itbiAmountCents, itbi_payment_status: input.itbiPaymentStatus, protocol_reference: input.protocolReference.trim() || null,
     registry_costs_cents: input.registryCostsCents, registry_costs_payment_status: input.registryCostsPaymentStatus,
     operational_status: input.operationalStatus.trim(), bank_delivery_date: input.bankDeliveryDate || null,
@@ -88,6 +92,7 @@ function transactionPayload(input: RegistrationFinancialTransactionInput) {
     transaction_type: input.transactionType, category: input.category.trim() || null, transaction_date: input.transactionDate,
     amount_cents: input.amountCents, advisory_allocation_cents: input.advisoryAllocationCents, cost_allocation_cents: input.costAllocationCents,
     customer_interest_cents: input.customerInterestCents, customer_total_paid_cents: input.customerTotalPaidCents,
+    deposit_bank: input.transactionType === "INCOME" && input.advisoryAllocationCents > 0 ? input.depositBank?.trim() || null : null,
     adjustment_direction: input.adjustmentDirection, payment_method: input.paymentMethod.trim() || null, installments: input.installments,
     installment_amount_cents: input.installmentAmountCents, card_brand: input.cardBrand.trim() || null, beneficiary: input.beneficiary.trim() || null,
     reference_number: input.referenceNumber.trim() || null, description: input.description.trim() || null, notes: input.notes.trim() || null
@@ -173,18 +178,18 @@ export async function getMyFinancialCaseById(id: string): Promise<RegistrationFi
   return { financialCase, transactions, metrics: calculateRegistrationFinancialMetrics(financialCase, transactions) };
 }
 
-export async function createFinancialCase(input: RegistrationFinancialCaseInput): Promise<string> {
+export async function createFinancialCase(input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt): Promise<string> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
-  const { data, error } = await client.from("registration_financial_cases").insert({ ...casePayload(input), owner_id: ownerId }).select("id").single();
+  const { data, error } = await client.from("registration_financial_cases").insert({ ...casePayload(input, receipt), owner_id: ownerId }).select("id").single();
   if (error || !data) throw new Error("Não foi possível criar o balancete.");
   return String(data.id);
 }
 
-export async function updateFinancialCase(id: string, input: RegistrationFinancialCaseInput): Promise<void> {
+export async function updateFinancialCase(id: string, input: RegistrationFinancialCaseInput, receipt?: CollectionReceipt): Promise<void> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
-  const { error } = await client.from("registration_financial_cases").update(casePayload(input)).eq("id", id).eq("owner_id", ownerId);
+  const { error } = await client.from("registration_financial_cases").update(casePayload(input, receipt)).eq("id", id).eq("owner_id", ownerId);
   if (error) throw new Error("Não foi possível salvar o balancete.");
 }
 
@@ -194,7 +199,7 @@ export type RegistrationOperationalCasePatch = Partial<Pick<RegistrationFinancia
   "protocolReference" | "itbiAmountCents" | "registryCostsCents" | "bankDeliveryDate" | "sellerPaymentDate" | "operationMode"
 >>;
 
-export async function updateFinancialCaseFields(id: string, patch: RegistrationOperationalCasePatch): Promise<void> {
+export async function updateFinancialCaseFields(id: string, patch: RegistrationOperationalCasePatch, receipt?: CollectionReceipt): Promise<void> {
   const client = requireSupabase();
   const ownerId = await getAuthenticatedUserId();
   const columnMap: Record<keyof RegistrationOperationalCasePatch, string> = {
@@ -208,7 +213,7 @@ export async function updateFinancialCaseFields(id: string, patch: RegistrationO
   for (const [key, value] of Object.entries(patch) as Array<[keyof RegistrationOperationalCasePatch, RegistrationOperationalCasePatch[keyof RegistrationOperationalCasePatch]]>) {
     payload[columnMap[key]] = value === "" ? null : value ?? null;
   }
-  const { error } = await client.from("registration_financial_cases").update(payload).eq("id", id).eq("owner_id", ownerId);
+  const { error } = await client.from("registration_financial_cases").update(receipt ? { ...payload, last_collection_receipt: receipt } : payload).eq("id", id).eq("owner_id", ownerId);
   if (error) throw new Error("Não foi possível salvar a alteração. O valor anterior foi restaurado.");
 }
 

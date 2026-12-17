@@ -7,11 +7,14 @@ function quote(value: string | number): string {
 }
 
 export function buildRegistrationFinancialCsv(records: RegistrationFinancialCaseWithMetrics[]): string {
-  const header = ["Cliente", "Processo", "Cartório", "Cidade", "Modalidade", "Status", "Assessoria pendente", "Saldo disponível", "Complemento", "Atualizado em"];
+  const header = ["Cliente", "Processo", "Cartório", "Cidade", "Modalidade", "Status", "Assessoria pendente", "Saldo disponível", "Complemento", "Total combinado", "A receber", "Lucro previsto", "Resultado de caixa", "Atualizado em"];
   const rows = records.map(({ financialCase, metrics }) => [
     financialCase.clientName, financialCase.processReference, financialCase.registryOffice, financialCase.city,
     REGISTRATION_FINANCIAL_MODE_LABELS[financialCase.operationMode], REGISTRATION_FINANCIAL_STATUS_LABELS[metrics.status],
     formatCentsBRL(metrics.advisoryPendingCents), formatCentsBRL(metrics.availableBalanceCents), formatCentsBRL(metrics.complementRequiredCents),
+    financialCase.agreedTotalCents ? formatCentsBRL(financialCase.agreedTotalCents) : "",
+    formatCentsBRL(metrics.outstandingTotalCents), metrics.projectedProfitCents == null ? "" : formatCentsBRL(metrics.projectedProfitCents),
+    formatCentsBRL(metrics.cashResultCents),
     new Date(financialCase.updatedAt).toLocaleString("pt-BR")
   ]);
   return `\uFEFF${[header, ...rows].map((row) => row.map(quote).join(";")).join("\r\n")}`;

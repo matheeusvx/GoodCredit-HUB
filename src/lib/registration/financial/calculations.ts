@@ -11,24 +11,41 @@ function sum(transactions: RegistrationFinancialTransaction[], predicate: (item:
 
 export function calculateRegistrationFinancialMetrics(
   financialCase: RegistrationFinancialCase,
-  transactions: RegistrationFinancialTransaction[]
+  transactions: RegistrationFinancialTransaction[],
+  preview?: { advisory: number; costs: number } | null
 ): RegistrationFinancialMetrics {
   const income = transactions.filter((item) => item.transactionType === "INCOME");
-  const advisoryReceivedCents = income.reduce((total, item) => total + item.advisoryAllocationCents, 0);
-  const costFundsReceivedCents = income.reduce((total, item) => total + item.costAllocationCents, 0);
+  const advisoryReceivedCents = income.reduce((total, item) => total + item.advisoryAllocationCents, preview?.advisory ?? 0);
+  const costFundsReceivedCents = income.reduce((total, item) => total + item.costAllocationCents, preview?.costs ?? 0);
   const goodCreditExpensesCents = sum(transactions, (item) => item.transactionType === "EXPENSE");
   const directCustomerPaymentsCents = sum(transactions, (item) => item.transactionType === "DIRECT_CUSTOMER_PAYMENT");
   const refundsCents = sum(transactions, (item) => item.transactionType === "REFUND");
   const positiveAdjustmentsCents = sum(transactions, (item) => item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "POSITIVE");
   const negativeAdjustmentsCents = sum(transactions, (item) => item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "NEGATIVE");
   const customerInterestCents = income.reduce((total, item) => total + item.customerInterestCents, 0);
-  const customerTotalPaidCents = income.reduce((total, item) => total + Math.max(item.customerTotalPaidCents, item.amountCents), 0);
+  const customerTotalPaidCents = income.reduce((total, item) => total + Math.max(item.customerTotalPaidCents, item.amountCents), preview ? preview.advisory + preview.costs : 0);
   const advisoryPendingCents = Math.max(financialCase.advisoryFeeExpectedCents - advisoryReceivedCents, 0);
   const costBalanceCents = costFundsReceivedCents + positiveAdjustmentsCents - goodCreditExpensesCents - refundsCents - negativeAdjustmentsCents;
   const availableBalanceCents = Math.max(costBalanceCents, 0);
   const complementRequiredCents = Math.max(-costBalanceCents, 0);
 
+  const plannedExpense = (status: string | null, amount: number, category: string, reference: string) => {
+    if (status !== "DUE_BY_GOODCREDIT" && status !== "PAID_BY_GOODCREDIT") return 0;
+    const posted = sum(transactions, item => item.transactionType === "EXPENSE" &&
+      (item.referenceNumber === reference || item.category.trim().toLowerCase() === category));
+    return status === "PAID_BY_GOODCREDIT" && posted > 0 ? 0 : Math.max(0, amount - posted);
+  };
+  const plannedExpensesCents =
+    plannedExpense(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents, "itbi", "AUTO:ITBI") +
+    plannedExpense(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents, "custas cartorárias", "AUTO:REGISTRY_FEES");
+  const agreed = financialCase.agreedTotalCents ?? 0;
+  const received = advisoryReceivedCents + costFundsReceivedCents;
+  const netExpenses = goodCreditExpensesCents + refundsCents + negativeAdjustmentsCents - positiveAdjustmentsCents;
   const metricsWithoutStatus = {
+    cashResultCents: received - netExpenses,
+    plannedExpensesCents,
+    projectedProfitCents: agreed || received ? (agreed || received) - netExpenses - plannedExpensesCents : null,
+    outstandingTotalCents: agreed ? Math.max(0, agreed - received) : advisoryPendingCents + complementRequiredCents,
     advisoryReceivedCents,
     advisoryPendingCents,
     costFundsReceivedCents,
@@ -43,16 +60,20 @@ export function calculateRegistrationFinancialMetrics(
     customerInterestCents,
     customerTotalPaidCents
   };
-  return { ...metricsWithoutStatus, status: deriveRegistrationFinancialStatus(financialCase, transactions, metricsWithoutStatus) };
+  return { ...metricsWithoutStatus, status: deriveRegistrationFinancialStatus(financialCase, metricsWithoutStatus) };
 }
 
 function deriveRegistrationFinancialStatus(
   financialCase: RegistrationFinancialCase,
-  transactions: RegistrationFinancialTransaction[],
   metrics: Omit<RegistrationFinancialMetrics, "status">
 ): RegistrationFinancialStatus {
   if (financialCase.archivedAt) return "ARCHIVED";
   const finalized = Boolean(financialCase.financialFinalizedAt);
+  // A fixed price includes the margin. Only receipts above that price can be excess.
+  if (finalized && financialCase.agreedTotalCents && !metrics.outstandingTotalCents && !metrics.plannedExpensesCents) {
+    const netReceived = metrics.advisoryReceivedCents + metrics.costFundsReceivedCents - metrics.refundsCents;
+    if (netReceived === financialCase.agreedTotalCents) return "CONCILIATED";
+  }
   if (financialCase.operationMode === "ADVISORY_ONLY") {
     if (finalized) return "COMPLETED";
     if (metrics.advisoryReceivedCents === 0) return "ADVISORY_PENDING";
@@ -69,7 +90,7 @@ function deriveRegistrationFinancialStatus(
   if (metrics.advisoryPendingCents > 0) return "PARTIAL_PAYMENT";
   if (metrics.goodCreditExpensesCents > 0) return "COSTS_IN_PROGRESS";
   if (metrics.availableBalanceCents > 0) return "FUNDS_AVAILABLE";
-  return transactions.length > 0 ? "COSTS_IN_PROGRESS" : "AWAITING_PAYMENT";
+  return metrics.advisoryReceivedCents > 0 && !metrics.costFundsReceivedCents ? "ADVISORY_RECEIVED" : "COSTS_IN_PROGRESS";
 }
 
 export function calculateRegistrationDashboard(records: Array<{ financialCase: RegistrationFinancialCase; metrics: RegistrationFinancialMetrics }>) {

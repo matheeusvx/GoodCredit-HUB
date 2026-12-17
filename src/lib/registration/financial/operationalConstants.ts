@@ -8,9 +8,11 @@ export const COLLECTION_STATUS_LABELS = {
   TO_CHARGE: "Cobrar", ALREADY_PAID: "Já Pago", NOTHING_PAID: "Não Pagou Nada", DO_NOT_CHARGE: "Não Cobrar", CHARGE_SENT: "Enviamos Cobrança"
 } as const;
 export const ITBI_PAYMENT_STATUS_LABELS = {
+  DUE_BY_GOODCREDIT: "A pagar pela GoodCredit",
   PENDING: "Pendente", PAID_BY_GOODCREDIT: "Pago pela GoodCredit", PAID_BY_CLIENT: "Pago pelo cliente", EXEMPT: "Isento", NOT_APPLICABLE: "Não se aplica"
 } as const;
 export const REGISTRY_COSTS_PAYMENT_STATUS_LABELS = {
+  DUE_BY_GOODCREDIT: "A pagar pela GoodCredit",
   PENDING: "Pendente", PAID_BY_GOODCREDIT: "Pago pela GoodCredit", PAID_BY_CLIENT: "Pago pelo cliente", NOT_APPLICABLE: "Não se aplica"
 } as const;
 export const SELLER_PAYMENT_STATUS_LABELS = {

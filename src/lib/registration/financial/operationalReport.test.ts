@@ -10,6 +10,22 @@ function tx(type: RegistrationFinancialTransaction["transactionType"], amount: n
 const filters: RegistrationFinancialReportFilters = { startDate:"2026-08-01",endDate:"2026-08-31",clientSearch:"",processSearch:"",operationMode:"ALL",registryOffice:"",iqStatus:"ALL",paymentStatus:"ALL",collectionStatus:"ALL",archive:"ACTIVE" };
 
 describe("relatório financeiro cartorial", () => {
+  it("agrupa a assessoria por banco de destino, inclusive depósitos antigos sem banco", () => {
+    const transactions = [
+      tx("INCOME", 30000, { advisoryAllocationCents: 10000, costAllocationCents: 20000, depositBank: "Itaú" }),
+      tx("INCOME", 5000, { advisoryAllocationCents: 5000, depositBank: " ITAU " }),
+      tx("INCOME", 2000, { advisoryAllocationCents: 2000 }),
+      tx("INCOME", 1000, { costAllocationCents: 1000 }),
+      tx("INCOME", 9000, { advisoryAllocationCents: 9000, transactionDate: "2026-09-01" })
+    ];
+    const record = { financialCase: baseCase, metrics: calculateRegistrationFinancialMetrics(baseCase, transactions) };
+    const report = calculateCashFlowReport([record], transactions, filters);
+    expect(report.advisoryByBank).toEqual([
+      { bank: "Itaú", amountCents: 15000 },
+      { bank: "Não informado", amountCents: 2000 }
+    ]);
+    expect(report.advisoryReceivedCents).toBe(17000);
+  });
   it("mantém juros e pagamentos diretos fora do caixa", () => {
     const transactions = [tx("INCOME",300000,{advisoryAllocationCents:200000,costAllocationCents:100000,customerInterestCents:20000,customerTotalPaidCents:320000}),tx("EXPENSE",70000,{category:"ITBI"}),tx("DIRECT_CUSTOMER_PAYMENT",50000,{category:"Custas cartorárias"})];
     const record = { financialCase:baseCase,metrics:calculateRegistrationFinancialMetrics(baseCase,transactions) };

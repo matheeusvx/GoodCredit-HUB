@@ -12,7 +12,9 @@ export function OperationalStatusSelect<T extends string>({ value, options, aria
   async function change(next: T) {
     setState("SAVING");
     try { await onSave(next); setState("SAVED"); window.setTimeout(() => setState("IDLE"), 1400); }
-    catch { setState("ERROR"); window.setTimeout(() => setState("IDLE"), 2200); }
+    catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") { setState("IDLE"); return; }
+      setState("ERROR"); window.setTimeout(() => setState("IDLE"), 2200); }
   }
   return <div className="min-w-[132px]"><select aria-label={ariaLabel} value={value ?? ""} onChange={(event) => void change(event.target.value as T)} className={`h-9 w-full rounded-lg border px-2 text-xs font-bold outline-none focus:ring-2 focus:ring-goodgreen-400 ${tone[value ?? ""] ?? "border-slate-200 bg-white text-slate-700"}`}><option value="" disabled>Selecionar</option>{Object.entries(options).map(([key,label]) => <option key={key} value={key}>{String(label)}</option>)}</select><span className={`mt-1 block text-[10px] font-semibold ${state === "ERROR" ? "text-rose-700" : "text-slate-400"}`} aria-live="polite">{state === "SAVING" ? "Salvando..." : state === "SAVED" ? "Salvo" : state === "ERROR" ? "Não salvo" : "\u00a0"}</span></div>;
 }

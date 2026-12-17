@@ -3,7 +3,10 @@ import type { RegistrationCashFlowReport, RegistrationFinancialReportFilters } f
 import { formatCentsBRL } from "./money";
 
 export function downloadFinancialReportCsv(report: RegistrationCashFlowReport, filters: RegistrationFinancialReportFilters): void {
-  const rows = [["Tipo","Descrição","Entradas","Saídas","Saldo"], ...report.categories.map(item=>["Categoria",item.category,formatCentsBRL(item.incomeCents),formatCentsBRL(item.expenseCents),formatCentsBRL(item.balanceCents)]), ...report.processes.map(item=>["Processo",`${item.clientName} - ${item.processReference}`,formatCentsBRL(item.receivedCents),formatCentsBRL(item.paidCents),formatCentsBRL(item.balanceCents)])];
+  const rows = [["Tipo","Descrição","Entradas","Saídas","Saldo","Lucro previsto do processo"], ...report.categories.map(item=>["Categoria",item.category,formatCentsBRL(item.incomeCents),formatCentsBRL(item.expenseCents),formatCentsBRL(item.balanceCents),""]), ...report.processes.map(item=>["Processo",`${item.clientName} - ${item.processReference}`,formatCentsBRL(item.receivedCents),formatCentsBRL(item.paidCents),formatCentsBRL(item.balanceCents),item.projectedProfitCents == null ? "" : formatCentsBRL(item.projectedProfitCents)])];
+  for (const { bank, amountCents } of report.advisoryByBank) {
+    rows.push(["Assessoria por banco", /^[=+@-]/.test(bank) ? "'" + bank : bank, formatCentsBRL(amountCents), "", "", ""]);
+  }
   const csv="\uFEFF"+rows.map(row=>row.map(value=>`"${String(value).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=`relatorio-financeiro-${filters.startDate}-${filters.endDate}.csv`;a.click();URL.revokeObjectURL(url);
 }
@@ -16,6 +19,15 @@ export function generateFinancialReportPdf(report: RegistrationCashFlowReport, f
   line(`Saúde financeira: ${report.healthStatus === "HEALTHY"?"Saudável":report.healthStatus === "ATTENTION"?"Atenção":"Crítico"}`,13,true);line(report.healthExplanation);
   y+=2;line("Resumo mensal",13,true);report.monthly.forEach(item=>line(`${item.competence}: entradas ${formatCentsBRL(item.incomeCents)} | saídas ${formatCentsBRL(item.expensesCents+item.refundsCents)} | saldo ${formatCentsBRL(item.netBalanceCents)}`));
   y+=2;line("Resumo por categoria",13,true);report.categories.forEach(item=>line(`${item.category}: entradas ${formatCentsBRL(item.incomeCents)} | saídas ${formatCentsBRL(item.expenseCents)} | saldo ${formatCentsBRL(item.balanceCents)}`));
+  if (report.advisoryByBank.length) {
+    line("Assessoria recebida por banco", 13, true);
+    report.advisoryByBank.forEach(({ bank, amountCents }) => line(`${bank}: ${formatCentsBRL(amountCents)}`));
+  }
+  const forecasts = report.processes.filter(item => item.projectedProfitCents != null);
+  if (forecasts.length) {
+    line("Lucro previsto por processo (todas as datas)", 13, true);
+    forecasts.forEach(item => line(`${item.clientName} · ${item.processReference}: ${formatCentsBRL(item.projectedProfitCents!)}`));
+  }
   y+=3;pdf.setTextColor(71,85,105);line("Relatório interno baseado nos registros do usuário autenticado. Pagamentos diretos e juros do cliente não integram o fluxo de caixa da GoodCredit.",8);
   pdf.save(`relatorio-financeiro-cartorial-${filters.startDate}-${filters.endDate}.pdf`);
 }
