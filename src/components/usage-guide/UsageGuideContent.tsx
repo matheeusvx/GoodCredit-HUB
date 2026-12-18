@@ -1,18 +1,7 @@
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  ChevronDown,
-  Clipboard,
-  Info,
-  Link2,
-  ListChecks,
-  MousePointerClick,
-  TriangleAlert
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import type { UsageGuide, UsageGuideDestination } from "../../types/usageGuide";
-import { usageGuideIcons } from "./usageGuideIcons";
+import { GuideDemo } from "./GuideDemo";
+import { guideDemos } from "./demos";
 
 type Feedback = "instructions" | "link" | null;
 
@@ -24,148 +13,111 @@ interface Props {
   onOpenModule: (destination: UsageGuideDestination) => void;
 }
 
-function GuideSection({ id, title, icon, children }: { id: string; title: string; icon: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
-  const panelId = `${id}-panel`;
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-b border-slate-200 last:border-b-0">
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((current) => !current)}
-          className="flex min-h-14 w-full items-center justify-between gap-4 px-5 py-4 text-left text-base font-bold text-ink transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-goodgreen-400 sm:px-6"
-        >
-          <span className="flex items-center gap-3">{icon}{title}</span>
-          <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-        </button>
-      </h3>
-      {open && <div id={panelId} className="px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>}
+    <section className="border-t border-slate-200 px-5 py-6 sm:px-6">
+      <h3 className="text-base font-bold text-ink">{title}</h3>
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
 
-function BulletList({ items, tone = "slate" }: { items: string[]; tone?: "slate" | "amber" | "red" }) {
-  const classes = {
-    slate: "border-slate-200 bg-slate-50 text-slate-700",
-    amber: "border-amber-200 bg-amber-50 text-amber-950",
-    red: "border-rose-200 bg-rose-50 text-rose-900"
-  }[tone];
+function List({ items }: { items: string[] }) {
   return (
-    <ul className="grid gap-3 md:grid-cols-2">
+    <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-700 marker:text-slate-400">
       {items.map((item) => (
-        <li key={item} className={`flex items-start gap-2.5 rounded-lg border p-3 text-sm leading-6 ${classes}`}>
-          {tone === "slate" ? <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-goodgreen-600" aria-hidden="true" /> : <TriangleAlert className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />}
-          <span>{item}</span>
-        </li>
+        <li key={item}>{item}</li>
       ))}
     </ul>
   );
 }
 
-export function UsageGuideContent({ guide, feedback, onCopyInstructions, onCopyLink, onOpenModule }: Props) {
-  const Icon = usageGuideIcons[guide.icon];
+function Terms({ items }: { items: Array<{ title: string; description: string; note?: string }> }) {
   return (
-    <article id={guide.anchor} className="scroll-mt-5 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby={`${guide.anchor}-title`}>
-      <header className="border-b border-slate-200 px-5 py-5 sm:px-6">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-goodgreen-50 text-goodgreen-700">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-goodgreen-600">Orientação do módulo</p>
-              <h2 id={`${guide.anchor}-title`} className="mt-1 text-xl font-bold text-ink sm:text-2xl">{guide.title}</h2>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{guide.shortDescription}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onCopyInstructions} className="btn-secondary min-h-10 px-3 text-xs">
-              {feedback === "instructions" ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <Clipboard className="h-4 w-4" aria-hidden="true" />}
-              {feedback === "instructions" ? "Instruções copiadas" : "Copiar instruções"}
-            </button>
-            <button type="button" onClick={onCopyLink} className="btn-muted min-h-10 px-3 text-xs">
-              {feedback === "link" ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <Link2 className="h-4 w-4" aria-hidden="true" />}
-              {feedback === "link" ? "Link copiado" : "Copiar link desta orientação"}
-            </button>
-          </div>
+    <dl className="divide-y divide-slate-100">
+      {items.map((item) => (
+        <div key={item.title} className="grid gap-1 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,0.38fr)_minmax(0,1fr)] md:gap-6">
+          <dt className="text-sm font-semibold text-ink">
+            {item.title}
+            {item.note && <span className="ml-2 text-xs font-normal text-ink-muted">{item.note}</span>}
+          </dt>
+          <dd className="text-sm leading-6 text-slate-600">{item.description}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function UsageGuideContent({ guide, feedback, onCopyInstructions, onCopyLink, onOpenModule }: Props) {
+  const demo = guideDemos[guide.id];
+
+  return (
+    <article id={guide.anchor} className="scroll-mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby={`${guide.anchor}-title`}>
+      <header className="flex flex-col gap-4 px-5 py-6 sm:px-6">
+        <div className="max-w-3xl">
+          <h2 id={`${guide.anchor}-title`} className="text-xl font-bold text-ink sm:text-2xl">{guide.title}</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{guide.purpose}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={onCopyInstructions} className="btn-muted">
+            {feedback === "instructions" ? "Instruções copiadas" : "Copiar instruções"}
+          </button>
+          <button type="button" onClick={onCopyLink} className="btn-muted">
+            {feedback === "link" ? "Link copiado" : "Copiar link"}
+          </button>
+          <button type="button" onClick={() => onOpenModule(guide.destination)} className="btn-primary">
+            Abrir {guide.title}
+          </button>
         </div>
       </header>
 
-      <GuideSection id={`${guide.anchor}-purpose`} title="Para que serve" icon={<Info className="h-5 w-5 text-goodblue-600" aria-hidden="true" />}>
-        <p className="text-sm leading-7 text-slate-700">{guide.purpose}</p>
-      </GuideSection>
+      <Section title="Passo a passo">
+        {demo ? (
+          <GuideDemo steps={guide.steps} demo={demo} />
+        ) : (
+          <ol className="list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-700">
+            {guide.steps.map((step) => (
+              <li key={step.id}>
+                <span className="font-semibold text-ink">{step.title}.</span> {step.description}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Section>
 
-      <GuideSection id={`${guide.anchor}-when`} title="Quando utilizar" icon={<MousePointerClick className="h-5 w-5 text-goodblue-600" aria-hidden="true" />}>
-        <BulletList items={guide.whenToUse} />
-      </GuideSection>
+      <Section title="Quando usar">
+        <List items={guide.whenToUse} />
+      </Section>
 
-      <GuideSection id={`${guide.anchor}-fields`} title="Informações necessárias" icon={<ListChecks className="h-5 w-5 text-goodblue-600" aria-hidden="true" />}>
-        <div className="grid gap-3 md:grid-cols-2">
-          {guide.requiredInformation.map((field) => (
-            <div key={field.name} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="text-sm font-bold text-ink">{field.name}</h4>
-                {field.required && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">Obrigatório</span>}
-              </div>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{field.description}</p>
-              {field.example && <p className="mt-2 text-xs text-slate-500"><strong>Exemplo:</strong> {field.example}</p>}
-            </div>
-          ))}
+      <Section title="Informações necessárias">
+        <Terms items={guide.requiredInformation.map((field) => ({
+          title: field.name,
+          note: field.required ? "obrigatório" : undefined,
+          description: field.example ? `${field.description} Exemplo: ${field.example}.` : field.description
+        }))} />
+      </Section>
+
+      <Section title="Como ler o resultado">
+        <Terms items={guide.results} />
+      </Section>
+
+      <Section title="Ações">
+        <Terms items={guide.actions} />
+      </Section>
+
+      <Section title="Cuidados">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-amber-950 marker:text-amber-500">
+            {guide.cautions.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
         </div>
-      </GuideSection>
+      </Section>
 
-      <GuideSection id={`${guide.anchor}-steps`} title="Passo a passo" icon={<ListChecks className="h-5 w-5 text-goodgreen-600" aria-hidden="true" />}>
-        <ol className="space-y-3">
-          {guide.steps.map((step, index) => (
-            <li key={step.id} className="grid grid-cols-[36px_minmax(0,1fr)] gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-goodgreen-600 text-sm font-bold text-white">{index + 1}</span>
-              <div className="pt-0.5">
-                <h4 className="text-sm font-bold text-ink">{step.title}</h4>
-                <p className="mt-1 text-sm leading-6 text-slate-600">{step.description}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </GuideSection>
-
-      <GuideSection id={`${guide.anchor}-results`} title="Como interpretar os resultados" icon={<CheckCircle2 className="h-5 w-5 text-goodgreen-600" aria-hidden="true" />}>
-        <dl className="grid gap-3 md:grid-cols-2">
-          {guide.results.map((result) => (
-            <div key={result.title} className="rounded-lg border border-goodblue-100 bg-goodblue-50 p-4">
-              <dt className="text-sm font-bold text-goodblue-900">{result.title}</dt>
-              <dd className="mt-2 text-sm leading-6 text-goodblue-800">{result.description}</dd>
-            </div>
-          ))}
-        </dl>
-      </GuideSection>
-
-      <GuideSection id={`${guide.anchor}-actions`} title="Principais ações" icon={<MousePointerClick className="h-5 w-5 text-goodgreen-600" aria-hidden="true" />}>
-        <dl className="grid gap-3 md:grid-cols-2">
-          {guide.actions.map((action) => (
-            <div key={action.title} className="border-l-2 border-goodgreen-400 pl-4">
-              <dt className="text-sm font-bold text-ink">{action.title}</dt>
-              <dd className="mt-1 text-sm leading-6 text-slate-600">{action.description}</dd>
-            </div>
-          ))}
-        </dl>
-      </GuideSection>
-
-      <GuideSection id={`${guide.anchor}-cautions`} title="Alertas e cuidados" icon={<AlertTriangle className="h-5 w-5 text-amber-600" aria-hidden="true" />}>
-        <BulletList items={guide.cautions} tone="amber" />
-      </GuideSection>
-
-      <GuideSection id={`${guide.anchor}-mistakes`} title="Erros comuns" icon={<TriangleAlert className="h-5 w-5 text-rose-600" aria-hidden="true" />}>
-        <BulletList items={guide.commonMistakes} tone="red" />
-      </GuideSection>
-
-      <footer className="flex flex-col gap-3 bg-slate-50 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p className="text-sm text-slate-600">Pronto para aplicar esta orientação?</p>
-        <button type="button" onClick={() => onOpenModule(guide.destination)} className="btn-primary min-h-11 sm:w-auto">
-          Abrir {guide.title} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </footer>
+      <Section title="Erros comuns">
+        <List items={guide.commonMistakes} />
+      </Section>
     </article>
   );
 }

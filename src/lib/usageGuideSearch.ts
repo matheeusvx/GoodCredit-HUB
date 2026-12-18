@@ -15,7 +15,6 @@ function guideSearchText(guide: UsageGuide): string {
     guide.shortDescription,
     guide.purpose,
     ...guide.keywords,
-    ...guide.keyFeatures,
     ...guide.whenToUse,
     ...guide.requiredInformation.flatMap((field) => [field.name, field.description, field.example || ""]),
     ...guide.steps.flatMap((step) => [step.title, step.description]),

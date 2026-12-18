@@ -4,12 +4,9 @@ import { filterUsageGuides } from "../../lib/usageGuideSearch";
 import { buildUsageGuideInstructions } from "../../lib/usageGuideInstructions";
 import type { HubView } from "../Sidebar";
 import type { UsageGuide, UsageGuideDestination } from "../../types/usageGuide";
-import { UsageGuideCards } from "./UsageGuideCards";
 import { UsageGuideContent } from "./UsageGuideContent";
-import { UsageGuideEmptyState } from "./UsageGuideEmptyState";
 import { UsageGuideHeader } from "./UsageGuideHeader";
 import { UsageGuideNavigation } from "./UsageGuideNavigation";
-import { UsageGuideSearch } from "./UsageGuideSearch";
 
 type CopyFeedback = "instructions" | "link" | null;
 
@@ -85,19 +82,11 @@ export function UsageGuidePage({ onNavigate }: { onNavigate: (view: HubView) => 
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="min-h-screen bg-canvas">
       <UsageGuideHeader />
-      <main className="mx-auto flex max-w-[1500px] flex-col gap-7 px-4 py-6 sm:px-6 xl:px-8">
-        <UsageGuideSearch value={query} resultCount={filteredGuides.length} onChange={setQuery} onClear={() => setQuery("")} />
-
-        {filteredGuides.length > 0 ? (
-          <UsageGuideCards guides={filteredGuides} selectedId={selectedId} onSelect={selectGuide} onOpenModule={openModule} />
-        ) : (
-          <UsageGuideEmptyState onClear={() => setQuery("")} />
-        )}
-
-        <div className="grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
-          <UsageGuideNavigation guides={USAGE_GUIDES} selectedId={selectedId} onSelect={selectGuide} />
+      <main className="mx-auto flex max-w-[1500px] flex-col gap-6 px-4 py-6 sm:px-6 xl:px-8">
+        <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <UsageGuideNavigation guides={filteredGuides} selectedId={selectedId} query={query} onQueryChange={setQuery} onSelect={selectGuide} />
           <UsageGuideContent
             key={selectedGuide.id}
             guide={selectedGuide}
@@ -108,10 +97,8 @@ export function UsageGuidePage({ onNavigate }: { onNavigate: (view: HubView) => 
           />
         </div>
 
-        <footer className="pb-4 text-center text-xs leading-5 text-slate-500">
-          <p className="font-bold text-slate-600">Guia de Uso GoodCredit Hub</p>
-          <p>Versão {USAGE_GUIDE_VERSION}</p>
-          <p>{USAGE_GUIDE_LAST_REVIEWED_AT ? `Última revisão: ${USAGE_GUIDE_LAST_REVIEWED_AT}` : "Guia baseado na versão atual do GoodCredit Hub."}</p>
+        <footer className="pb-4 text-center text-xs text-slate-500">
+          Guia de Uso, versão {USAGE_GUIDE_VERSION}{USAGE_GUIDE_LAST_REVIEWED_AT ? `, revisado em ${USAGE_GUIDE_LAST_REVIEWED_AT}` : ""}
         </footer>
       </main>
     </div>

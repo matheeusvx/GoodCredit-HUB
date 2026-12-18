@@ -1,33 +1,28 @@
 export type UsageGuideId =
   | "home"
+  | "esteira"
+  | "fluxograma"
   | "amortization"
   | "financing-simulation"
   | "pro-soluto"
   | "registration"
   | "income-analysis"
   | "document-checklist"
+  | "compliance-checklist"
   | "fgts"
   | "faq";
 
 export type UsageGuideDestination =
   | "home"
+  | "esteira"
+  | "fluxograma"
   | "amortization"
   | "simulation"
   | "pro-soluto"
   | "registration"
   | "income-analysis"
   | "checklist"
-  | "fgts"
-  | "faq";
-
-export type UsageGuideIcon =
-  | "home"
-  | "amortization"
-  | "simulation"
-  | "pro-soluto"
-  | "registration"
-  | "income"
-  | "checklist"
+  | "compliance-checklist"
   | "fgts"
   | "faq";
 
@@ -60,9 +55,7 @@ export interface UsageGuide {
   title: string;
   shortDescription: string;
   destination: UsageGuideDestination;
-  icon: UsageGuideIcon;
   keywords: string[];
-  keyFeatures: string[];
   purpose: string;
   whenToUse: string[];
   requiredInformation: UsageGuideField[];
