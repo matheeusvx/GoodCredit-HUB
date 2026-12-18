@@ -1,4 +1,4 @@
-import jsPDF from "jspdf";
+import { createProfileReport } from "../profileReport";
 import type { CtpsAnalysis } from "../../../types/ctpsAnalysis";
 import {
   CTPS_CONFIDENCE_LABEL,
@@ -14,57 +14,9 @@ function safeFileName(value: string | null): string {
   return (value || "cliente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cliente";
 }
 
-export function buildCtpsSummaryPdf(analysis: CtpsAnalysis): jsPDF {
-  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-  const margin = 15;
-  const maxWidth = 180;
-  let y = 16;
-  const pageBottom = 282;
-
-  const ensure = (height = 8) => {
-    if (y + height <= pageBottom) return;
-    pdf.addPage();
-    y = 16;
-  };
-  const heading = (title: string) => {
-    ensure(12);
-    y += 3;
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(11);
-    pdf.setTextColor(15, 23, 42);
-    pdf.text(title, margin, y);
-    y += 6;
-  };
-  const line = (label: string, value: string) => {
-    ensure(7);
-    pdf.setFontSize(9);
-    pdf.setFont("helvetica", "bold");
-    pdf.setTextColor(51, 65, 85);
-    pdf.text(`${label}:`, margin, y);
-    pdf.setFont("helvetica", "normal");
-    pdf.text(pdf.splitTextToSize(value, 128), margin + 48, y);
-    y += 6;
-  };
-  const paragraph = (value: string) => {
-    const rows = pdf.splitTextToSize(value, maxWidth);
-    ensure(rows.length * 4 + 3);
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(71, 85, 105);
-    pdf.text(rows, margin, y);
-    y += rows.length * 4 + 2;
-  };
-
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(10);
-  pdf.setTextColor(22, 101, 52);
-  pdf.text("GOODCREDIT HUB", margin, y);
-  y += 8;
-  pdf.setFontSize(16);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text("ANÁLISE DE PERFIL — CARTEIRA DE TRABALHO", margin, y);
-  y += 10;
-  line("Cliente", analysis.holder.name || "Não identificado");
+export function buildCtpsSummaryPdf(analysis: CtpsAnalysis, clientName?: string) {
+  const { heading, line, paragraph, finish } = createProfileReport("Carteira de Trabalho (CLT)", clientName);
+  line("Titular", analysis.holder.name || "Não identificado");
   line("CPF", maskCtpsCpf(analysis.holder.cpf));
   line("Data da análise", new Date(analysis.document.analysisDate).toLocaleString("pt-BR"));
 
@@ -104,9 +56,9 @@ export function buildCtpsSummaryPdf(analysis: CtpsAnalysis): jsPDF {
   line("Método", analysis.document.extractionMethod === "PDF_TEXT" ? "Camada de texto do PDF" : analysis.document.extractionMethod === "PDF_OCR" ? "OCR local" : "Texto do PDF + OCR local");
   line("Eventos reconhecidos", String(analysis.quality.recognizedEventCount));
   paragraph("Os valores apresentados correspondem às informações identificadas na Carteira de Trabalho analisada e não representam, isoladamente, aprovação ou renda aceita para fins de crédito.");
-  return pdf;
+  return finish();
 }
 
-export function downloadCtpsSummaryPdf(analysis: CtpsAnalysis): void {
-  buildCtpsSummaryPdf(analysis).save(`goodcredit-ctps-${safeFileName(analysis.holder.name)}.pdf`);
+export function downloadCtpsSummaryPdf(analysis: CtpsAnalysis, clientName?: string): void {
+  buildCtpsSummaryPdf(analysis, clientName).save(`goodcredit-ctps-${safeFileName(analysis.holder.name)}.pdf`);
 }

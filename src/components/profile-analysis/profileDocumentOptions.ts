@@ -20,14 +20,14 @@ export const PROFILE_DOCUMENT_OPTIONS: readonly ProfileDocumentOption[] = [
     view: "INCOME_TAX",
     title: "Imposto de Renda",
     description: "Rendimentos, patrimônio, dependentes e obrigações",
-    availability: "IN_DEVELOPMENT",
+    availability: "AVAILABLE",
   },
   {
     type: "FGTS",
     view: "FGTS",
     title: "FGTS",
     description: "Vínculos, depósitos, saldos e movimentações",
-    availability: "IN_DEVELOPMENT",
+    availability: "AVAILABLE",
   },
 ] as const;
 

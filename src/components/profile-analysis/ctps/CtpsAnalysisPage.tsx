@@ -1,4 +1,6 @@
-import { AlertTriangle, ChevronDown, Download, LoaderCircle, RotateCcw, Upload } from "lucide-react";
+import { DocumentUpload } from "../DocumentUpload";
+import { ReportDownload } from "../ReportDownload";
+import { AlertTriangle, ChevronDown, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { processCtpsPdf, validateCtpsPdf } from "../../../lib/profile-analysis/ctps/ctpsDocumentProcessor";
 import { downloadCtpsSummaryPdf } from "../../../lib/profile-analysis/ctps/ctpsPdfReport";
@@ -97,7 +99,7 @@ function EmploymentDetails({ employment, referenceDate }: { employment: CtpsEmpl
   );
 }
 
-function CtpsResult({ analysis }: { analysis: CtpsAnalysis }) {
+function CtpsResult({ analysis, clientName }: { analysis: CtpsAnalysis; clientName: string }) {
   const active = analysis.employments.filter((employment) => employment.status === "ACTIVE");
   const terminated = analysis.employments.filter((employment) => employment.status === "TERMINATED");
   return (
@@ -108,7 +110,7 @@ function CtpsResult({ analysis }: { analysis: CtpsAnalysis }) {
             <h2 className="text-xl font-bold text-ink">{analysis.holder.name || "Titular não identificado"}</h2>
             <p className="mt-1 text-sm text-ink-muted">CPF {maskCtpsCpf(analysis.holder.cpf)} · confiança {CTPS_CONFIDENCE_LABEL[analysis.document.confidence].toLowerCase()}</p>
           </div>
-          <button type="button" className="btn-secondary w-fit" onClick={() => downloadCtpsSummaryPdf(analysis)}><Download className="h-4 w-4" /> Baixar resumo em PDF</button>
+          <ReportDownload download={() => downloadCtpsSummaryPdf(analysis, clientName)} />
         </div>
       </section>
 
@@ -132,7 +134,7 @@ function CtpsResult({ analysis }: { analysis: CtpsAnalysis }) {
 }
 
 export function CtpsAnalysisPage({ onBack }: { onBack: () => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [clientName, setClientName] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<CtpsAnalysis | null>(null);
@@ -146,8 +148,7 @@ export function CtpsAnalysisPage({ onBack }: { onBack: () => void }) {
     if (!candidate) return;
     const validation = validateCtpsPdf(candidate);
     setError(validation || "");
-    if (validation) return;
-    setFile(candidate);
+    setFile(validation ? null : candidate);
     setAnalysis(null);
     setProgress(INITIAL_PROGRESS);
   };
@@ -170,7 +171,7 @@ export function CtpsAnalysisPage({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const clear = () => { setFile(null); setAnalysis(null); setError(""); if (inputRef.current) inputRef.current.value = ""; };
+  const clear = () => { setFile(null); setAnalysis(null); setError(""); setClientName(""); };
 
   return (
     <div className="min-h-screen">
@@ -181,21 +182,15 @@ export function CtpsAnalysisPage({ onBack }: { onBack: () => void }) {
         maxWidth="max-w-[1500px]"
         actions={(file || analysis) && !processing ? <button type="button" className="btn-muted" onClick={clear}><RotateCcw className="h-4 w-4" /> Nova análise</button> : undefined}
       />
-      <main className="mx-auto flex max-w-[1500px] flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 xl:px-8">
+      <main className="mx-auto flex max-w-[1500px] flex-col gap-6 px-4 py-6 sm:px-6 xl:px-8">
         <section className="surface p-5 sm:p-6">
-          <label htmlFor="ctps-file" className="text-sm font-semibold text-ink">CTPS Digital em PDF</label>
-          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <button type="button" disabled={processing} onClick={() => inputRef.current?.click()} className={`flex min-h-24 w-full items-center gap-4 rounded-xl border-2 border-dashed px-5 py-5 text-left transition hover:border-goodgreen-300 hover:bg-goodgreen-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goodgreen-500 disabled:cursor-not-allowed disabled:opacity-60 ${file ? "border-goodgreen-200 bg-goodgreen-50/30" : "border-slate-200 bg-slate-50"}`}>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-goodgreen-700 shadow-sm"><Upload className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
-              <span className="min-w-0"><strong className="block truncate text-sm font-semibold text-ink">{file ? file.name : "Selecionar PDF"}</strong><span className="mt-0.5 block text-xs text-ink-muted">{file ? "Clique para trocar o arquivo" : "PDF pesquisável ou digitalizado, processado no seu navegador."}</span></span>
-            </button>
-            <input ref={inputRef} id="ctps-file" className="sr-only" type="file" accept="application/pdf,.pdf" disabled={processing} onChange={(event) => selectFile(event.target.files?.[0] || null)} />
-            <button type="button" className="btn-primary" disabled={!file || processing} onClick={() => { void analyze(); }}>{processing && <LoaderCircle className="h-4 w-4 animate-spin" />}{processing ? "Analisando..." : "Analisar documento"}</button>
-          </div>
+          <DocumentUpload title="CTPS Digital em PDF" hint="PDF pesquisável ou digitalizado, processado no seu navegador."
+            clientName={clientName} onClientName={setClientName} files={file ? [file] : []}
+            onFiles={added => selectFile(added[0])} busy={processing} onAnalyze={analyze} />
           {processing && <div className="mt-5" role="status" aria-live="polite"><div className="flex items-center justify-between gap-3 text-[13px]"><span className="font-medium text-ink-soft">{progress.label}</span><span className="tabular-nums text-ink-muted">{Math.round(progress.progress * 100)}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-goodgreen-600 transition-all duration-500 ease-out" style={{ width: `${Math.max(4, progress.progress * 100)}%` }} /></div></div>}
           {error && <div className="mt-5 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}</div>}
         </section>
-        {analysis && analysis.document.parseStatus !== "UNRECOGNIZED" && <CtpsResult analysis={analysis} />}
+        {analysis && analysis.document.parseStatus !== "UNRECOGNIZED" && <CtpsResult clientName={clientName.trim()} analysis={analysis} />}
       </main>
     </div>
   );

@@ -1,13 +1,12 @@
-import { ArrowLeft } from "lucide-react";
+import { FgtsAnalysisPage } from "./FgtsAnalysisPage";
 import { useReducer } from "react";
 import { profileAnalysisReducer } from "../../lib/profile-analysis/navigation";
 import type { ProfileAnalysisView } from "../../types/profileAnalysis";
 import { BackLink } from "../ui/BackLink";
 import { IncomeAnalysisPage } from "../income-analysis/IncomeAnalysisPage";
 import { ProfileAnalysisHome } from "./ProfileAnalysisHome";
-import { ProfileDocumentPlaceholder } from "./ProfileDocumentPlaceholder";
 import { CtpsAnalysisPage } from "./ctps/CtpsAnalysisPage";
-import { getProfileDocumentOption } from "./profileDocumentOptions";
+import { IncomeTaxPage } from "./IncomeTaxPage";
 
 export function ProfileAnalysisPage({
   onSendToSimulation,
@@ -49,8 +48,10 @@ export function ProfileAnalysisContent({
         </>
       ) : view === "CTPS" ? (
         <CtpsAnalysisPage onBack={onBack} />
+      ) : view === "INCOME_TAX" ? (
+        <IncomeTaxPage onBack={onBack} />
       ) : (
-        <ProfileDocumentPlaceholder option={getProfileDocumentOption(view)} onBack={onBack} />
+        <FgtsAnalysisPage onBack={onBack} />
       )}
     </div>
   );

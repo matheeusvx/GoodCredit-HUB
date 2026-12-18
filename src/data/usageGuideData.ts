@@ -362,7 +362,7 @@ export const USAGE_GUIDES: UsageGuide[] = [
       "Para enviar a renda mensal confirmada à Simulação de Financiamento."
     ],
     requiredInformation: [
-      { name: "Cliente ou processo", description: "Nome usado no relatório e na integração com a simulação.", example: "Cliente Exemplo" },
+      { name: "Nome do cliente", description: "Nome usado no relatório e na integração com a simulação.", example: "Cliente Exemplo" },
       { name: "Extratos bancários", description: "Arquivos PDF, CSV, XLSX ou XLS de até 30 MB cada; múltiplos arquivos podem ser combinados.", required: true, example: "extrato-abril.pdf" },
       { name: "Pessoas relacionadas", description: "Nomes e relações confirmadas, quando necessários para apoiar a classificação de transferências.", example: "Maria — cônjuge" }
     ],
@@ -383,9 +383,9 @@ export const USAGE_GUIDES: UsageGuide[] = [
       { title: "Conciliação", description: "Compara totais identificados com os totais do extrato quando o formato fornece essa referência." }
     ],
     actions: [
-      { title: "Iniciar análise", description: "Processa os arquivos adicionados no navegador." },
+      { title: "Analisar documento", description: "Processa os arquivos adicionados no navegador." },
       { title: "Revisar movimentações", description: "Abre a revisão avançada para ajustar classificações, motivos e pendências." },
-      { title: "Gerar relatório", description: "Gera o relatório da análise atual." },
+      { title: "Baixar relatório em PDF", description: "Baixa o relatório da análise atual." },
       { title: "Enviar renda para Simulação", description: "Preenche a renda bruta familiar na Simulação de Financiamento quando existe renda confirmada." },
       { title: "Nova análise", description: "Limpa arquivos e resultados para iniciar outro processo." }
     ],

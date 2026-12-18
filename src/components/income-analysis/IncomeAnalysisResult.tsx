@@ -1,4 +1,5 @@
-import { FileDown, RefreshCcw, Send, TableProperties } from "lucide-react";
+import { ReportDownload } from "../profile-analysis/ReportDownload";
+import { Send, TableProperties } from "lucide-react";
 import type { AutomatedIncomeResult, NormalizedBankTransaction } from "../../types/statementAnalysis";
 import { GoodCreditExplanation } from "./GoodCreditExplanation";
 import { IncomeMonthlyResults } from "./IncomeMonthlyResults";
@@ -6,11 +7,28 @@ import { IncomeSummaryCards } from "./IncomeSummaryCards";
 import { ReconciliationPanel } from "./ReconciliationPanel";
 import { StatementReadingSummary } from "./StatementReadingSummary";
 
-export function IncomeAnalysisResult({ result, onReview, onPdf, onSend, onReset, onManagerReference }: { result: AutomatedIncomeResult; onManagerReference?: (competence: string, value: number | null) => void; onReview: () => void; onPdf: () => void; onSend: () => void; onReset: () => void; onTransaction?: (transaction: NormalizedBankTransaction) => void }) {
+export function IncomeAnalysisResult({ result, onReview, onPdf, onSend, onManagerReference }: { result: AutomatedIncomeResult; onManagerReference?: (competence: string, value: number | null) => void; onReview: () => void; onPdf: () => void; onSend: () => void; onTransaction?: (transaction: NormalizedBankTransaction) => void }) {
   const isPlatformIncome = result.analysisType === "PLATFORM_INCOME";
   const isShopeePay = result.analysisType === "SHOPEE_PAY";
-  return <main className="mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-7 sm:px-6 xl:px-8"><header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h2 className="text-lg font-bold text-ink">Resultado</h2><p className="mt-1 text-sm text-ink-muted">{isPlatformIncome ? `${result.files.length} comprovante(s) e ${result.months.length} competência(s) mensal(is) analisada(s).` : isShopeePay ? `${result.files.length} extrato(s) ShopeePay e ${result.months.length} competência(s) com créditos analisada(s).` : `${result.files.length} arquivo(s), ${new Set(result.files.map((file) => file.bank)).size} banco(s) e ${result.months.length} competência(s) analisada(s).`}</p></div><div className="flex flex-wrap gap-2"><button type="button" className="btn-muted" onClick={onReset}><RefreshCcw className="h-4 w-4" /> Nova análise</button>{!isPlatformIncome && <button type="button" className="btn-secondary" onClick={onReview}><TableProperties className="h-4 w-4" /> Revisar movimentações</button>}<button type="button" className="btn-secondary" onClick={onPdf}><FileDown className="h-4 w-4" /> Gerar relatório</button><button type="button" className="btn-primary" disabled={!result.canSendToSimulation} onClick={onSend}><Send className="h-4 w-4" /> Enviar renda para Simulação</button></div></header>
-  <IncomeSummaryCards result={result} />
+  return <main className="mx-auto flex max-w-[1600px] flex-col gap-6 px-4 py-7 sm:px-6 xl:px-8">
+    <header className="surface flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <h2 className="text-xl font-bold text-ink">Resultado</h2>
+        <p className="mt-1 text-sm text-ink-muted">{isPlatformIncome ? `${result.files.length} comprovante(s) e ${result.months.length} competência(s) mensal(is) analisada(s).` : isShopeePay ? `${result.files.length} extrato(s) ShopeePay e ${result.months.length} competência(s) com créditos analisada(s).` : `${result.files.length} arquivo(s), ${new Set(result.files.map((file) => file.bank)).size} banco(s) e ${result.months.length} competência(s) analisada(s).`}</p>
+      </div>
+      <ReportDownload download={onPdf} />
+    </header>
+    <IncomeSummaryCards result={result} />
+    <div className="flex flex-wrap justify-end gap-2">
+      {!isPlatformIncome && (
+        <button type="button" className="btn-secondary" onClick={onReview}>
+          <TableProperties className="h-4 w-4" /> Revisar movimentações
+        </button>
+      )}
+      <button type="button" className="btn-primary" disabled={!result.canSendToSimulation} onClick={onSend}>
+        <Send className="h-4 w-4" /> Enviar renda para Simulação
+      </button>
+    </div>
   <StatementReadingSummary files={result.files} />
   {isPlatformIncome && !result.canSendToSimulation && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">A análise dos comprovantes ainda não pode ser concluída. Revise os avisos abaixo antes de enviar a renda para a simulação.</div>}
   {isShopeePay && !result.canSendToSimulation && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">A análise ShopeePay exige titular, período e três competências com Saldo creditado antes do envio para a simulação.</div>}

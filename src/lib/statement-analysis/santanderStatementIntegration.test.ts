@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { StatementFileRecord } from "../../types/statementAnalysis";
 import { reconciliationFromPdf } from "../../types/statementAnalysis";
 import { SantanderStatementParser } from "../income-analysis/pdf/parsers/SantanderStatementParser";
@@ -42,22 +42,23 @@ describe("Santander: movimentação e renda independentes", () => {
     expect(parsed.transactions[1]).toMatchObject({ date: "2026-02-09", amount: 5000, payer: "PAGADOR SINTETICO", description: "PIX RECEBIDO PAGADOR SINTETICO" });
     expect(parsed.transactions[0].description).toContain("LOJA SINTETICA");
   });
-  it("exporta os mesmos totais normalizados e a trilha individual no PDF", async () => {
+  it("exporta os mesmos totais normalizados e a trilha individual no PDF", () => {
     const { files, transactions } = setup();
     const reviewed = transactions.map((t) => t.classification !== "PENDING_REVIEW" ? t : reviewTransaction(t, { classification: t.amount === 5000 || (t.competence === "2026-04" && t.amount === 166.32) ? "EXCLUDED_OTHER" : "INCLUDED_INCOME" }, "Decisão sintética documentada"));
     const result = calculateAutomatedIncome("TESTE", files, reviewed, null, parties, { "2026-04": 5490 });
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Sem logo na fixture")));
-    try {
-      const pdf = await generateStatementAnalysisPdf(result, false);
-      const output = pdf.output();
-      expect(output).toContain("5.470,00");
-      expect(output).toContain("5.490,00");
-      expect(output).toContain("20,00");
-      expect(output).toContain("2026-02-01");
-      expect(output).toContain("5.000,00");
-      expect(output).toContain("Revisão");
-      expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
-    } finally { vi.unstubAllGlobals(); }
+    const pdf = generateStatementAnalysisPdf(result, false);
+    const output = pdf.output();
+    expect(output).toContain("5.470,00");
+    expect(output).toContain("5.490,00");
+    expect(output).toContain("20,00");
+    expect(output).toContain("2026-02-01");
+    expect(output).toContain("5.000,00");
+    expect(output).toContain("Revisão");
+    expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
+    expect(output).toContain("Extratos Bancários");
+    expect(output).toContain("Resumo da análise");
+    expect(output.match(/GOODCREDIT HUB/g)).toHaveLength(pdf.getNumberOfPages());
+    expect(output).toContain(`Página 1 de ${pdf.getNumberOfPages()}`);
   });
   it("concilia créditos, débitos e saldos oficiais; preserva todas as competências e contrapartes", () => {
     const { files, transactions } = setup();

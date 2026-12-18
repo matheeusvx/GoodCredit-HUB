@@ -5,17 +5,9 @@ import { QUICK_ACCESS_TOOLS } from "../home/QuickAccess";
 import { profileAnalysisReducer } from "../../lib/profile-analysis/navigation";
 import type { ProfileDocumentStatus } from "../../types/profileAnalysis";
 import { ProfileAnalysisContent } from "./ProfileAnalysisPage";
-import { PROFILE_DOCUMENT_OPTIONS, getProfileDocumentOption } from "./profileDocumentOptions";
+import { PROFILE_DOCUMENT_OPTIONS } from "./profileDocumentOptions";
 
-vi.mock("../income-analysis/IncomeAnalysisPage", () => ({
-  IncomeAnalysisPage: () => (
-    <div>
-      <h1>Extratos Bancários</h1>
-      <p>Arraste os documentos para esta área</p>
-      <button type="button">Iniciar análise</button>
-    </div>
-  ),
-}));
+vi.mock("../../lib/income-analysis/pdf/pdfLoader", () => ({ loadPdfFile: vi.fn() }));
 
 const noop = () => undefined;
 
@@ -37,8 +29,18 @@ describe("Análise de Perfil", () => {
     PROFILE_DOCUMENT_OPTIONS.forEach((option) => expect(html).toContain(option.title));
     expect(html).toContain("Disponível");
     expect(html).toContain("Carteira de Trabalho. Disponível");
-    expect(html).toContain("Imposto de Renda. Em desenvolvimento");
-    expect(html).toContain("FGTS. Em desenvolvimento");
+    expect(html).toContain("Imposto de Renda. Disponível");
+    expect(html).toContain("FGTS. Disponível");
+  });
+
+  it.each(["BANK_STATEMENTS", "CTPS", "INCOME_TAX", "FGTS"] as const)("padroniza nome e upload em %s", view => {
+    const html = renderToStaticMarkup(
+      <ProfileAnalysisContent view={view} onOpen={noop} onBack={noop} onSendToSimulation={noop} />,
+    );
+    expect(html).toContain("Nome do cliente");
+    expect(html).toContain('type="file"');
+    expect(html).toContain("Analisar documento");
+    expect(html.includes('multiple=""')).toBe(view === "BANK_STATEMENTS" || view === "FGTS");
   });
 
   it("abre Extratos Bancários usando o analisador atual e apresenta retorno", () => {
@@ -47,8 +49,8 @@ describe("Análise de Perfil", () => {
     );
     expect(html).toContain("Voltar para Análise de Perfil");
     expect(html).toContain("Extratos Bancários");
-    expect(html).toContain("Arraste os documentos para esta área");
-    expect(html).toContain("Iniciar análise");
+    expect(html).toContain("Selecionar arquivos");
+    expect(html).toContain("Analisar documento");
   });
 
   it("abre o analisador real da Carteira de Trabalho", () => {
@@ -62,18 +64,23 @@ describe("Análise de Perfil", () => {
     expect(html).not.toContain("Em desenvolvimento");
   });
 
-  it.each([
-    ["INCOME_TAX", "Imposto de Renda"],
-    ["FGTS", "FGTS"],
-  ] as const)("abre o placeholder %s sem executar parser", (view, title) => {
+  it("abre a leitura local do IRPF", () => {
     const html = renderToStaticMarkup(
-      <ProfileAnalysisContent view={view} onOpen={noop} onBack={noop} onSendToSimulation={noop} />,
+      <ProfileAnalysisContent view="INCOME_TAX" onOpen={noop} onBack={noop} onSendToSimulation={noop} />,
     );
-    expect(html).toContain(title);
-    expect(html).toContain(getProfileDocumentOption(view).description);
-    expect(html).toContain("Em desenvolvimento");
-    expect(html).toContain("O envio e o processamento deste documento serão disponibilizados em uma próxima etapa.");
-    expect(html).not.toContain("type=\"file\"");
+    expect(html).toContain("Selecionar PDF");
+    expect(html).toContain("Analisar documento");
+    expect(html).not.toContain("Em desenvolvimento");
+  });
+
+  it("abre o leitor de extratos do FGTS", () => {
+    const html = renderToStaticMarkup(
+      <ProfileAnalysisContent view="FGTS" onOpen={noop} onBack={noop} onSendToSimulation={noop} />,
+    );
+    expect(html).toContain("Extrato do FGTS");
+    expect(html).toContain('multiple=""');
+    expect(html).toContain("Selecionar PDF");
+    expect(html).toContain("Analisar documento");
   });
 
   it("mantém a navegação interna e sempre retorna à home", () => {
