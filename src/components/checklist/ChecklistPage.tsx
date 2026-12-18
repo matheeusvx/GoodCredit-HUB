@@ -81,23 +81,20 @@ export function ChecklistPage() {
   return (
     <div>
       <PageHeader
-        title="Checklist Documental"
+        title="Checklist documental"
         description="Gere a lista de documentos conforme o perfil da operação."
         actions={<ChecklistActions checklist={checklist} onGenerate={handleGenerate} onClear={handleClear} />}
       />
 
-      <main className="mx-auto grid max-w-[1700px] gap-6 px-4 py-6 sm:px-6 xl:grid-cols-[minmax(360px,0.92fr)_1.08fr] xl:px-8">
+      <main className="mx-auto grid max-w-[1700px] items-start gap-6 px-4 py-6 sm:px-6 xl:grid-cols-[minmax(360px,0.92fr)_1.08fr] xl:px-8">
         <ChecklistConfigForm form={form} onChange={patchForm} errors={submitted ? errors : []} />
         <div>
           {checklist ? (
             <ChecklistResult checklist={checklist} checkedItems={checkedItems} onToggleItem={toggleItem} />
           ) : (
-            <section className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center shadow-panel">
-              <p className="text-lg font-bold text-ink">Configure e gere o checklist</p>
-              <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">
-                O resultado aparecerá aqui com documentos agrupados por categoria, alertas aplicáveis e regras de envio.
-              </p>
-            </section>
+            <p className="surface px-6 py-10 text-center text-sm text-ink-muted">
+              Escolha participante, tipo de pessoa e perfil, depois clique em Gerar checklist.
+            </p>
           )}
         </div>
       </main>

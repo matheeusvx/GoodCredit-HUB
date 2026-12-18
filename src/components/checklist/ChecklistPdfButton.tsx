@@ -1,5 +1,4 @@
 import jsPDF from "jspdf";
-import { FileText } from "lucide-react";
 import { GeneratedChecklist } from "../../types/checklist";
 
 interface Props {
@@ -84,8 +83,7 @@ export function ChecklistPdfButton({ checklist }: Props) {
   }
 
   return (
-    <button type="button" disabled={!checklist} onClick={generatePdf} className="btn-secondary disabled:opacity-50">
-      <FileText className="h-4 w-4" />
+    <button type="button" disabled={!checklist} onClick={generatePdf} className="btn-muted">
       Gerar PDF
     </button>
   );

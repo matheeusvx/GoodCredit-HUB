@@ -419,28 +419,28 @@ export const USAGE_GUIDES: UsageGuide[] = [
       "Para enviar uma mensagem pronta ou gerar um PDF do checklist."
     ],
     requiredInformation: [
-      { name: "Nome do cliente ou processo", description: "Identificação opcional exibida no checklist e nas saídas.", example: "Processo 2026-01" },
-      { name: "Tipo de participante", description: "Comprador ou vendedor.", required: true, example: "Comprador" },
+      { name: "Cliente ou processo", description: "Identificação opcional exibida no checklist e nas saídas.", example: "Processo 2026-01" },
+      { name: "Participante", description: "Comprador ou vendedor.", required: true, example: "Comprador" },
       { name: "Tipo de pessoa", description: "Pessoa física ou pessoa jurídica, compatível com o perfil.", required: true, example: "Pessoa Física" },
       { name: "Perfil", description: "Comprador CLT, comprador autônomo ou vendedor pessoa jurídica.", required: true, example: "Empregado CLT" },
-      { name: "Regras Complementares", description: "Banco, uso de FGTS, tipo de operação, procurador e necessidade de matrícula atualizada.", example: "CAIXA, usa FGTS, imóvel usado" }
+      { name: "Operação", description: "Banco, uso de FGTS, tipo de operação, procurador e necessidade de matrícula atualizada.", example: "CAIXA, usa FGTS, imóvel usado" }
     ],
     steps: [
       { id: "checklist-1", title: "Defina o participante", description: "Informe o tipo de participante, o tipo de pessoa e o perfil documental compatível." },
       { id: "checklist-2", title: "Configure as regras", description: "Selecione banco, FGTS, operação, procurador e matrícula atualizada conforme o processo." },
-      { id: "checklist-3", title: "Gere o checklist", description: "Clique em Gerar Checklist para criar as categorias, documentos, alertas e Regras de Ouro." },
+      { id: "checklist-3", title: "Gere o checklist", description: "Clique em Gerar checklist para criar as categorias, documentos, alertas e regras de envio." },
       { id: "checklist-4", title: "Acompanhe a conferência", description: "Marque visualmente cada documento recebido; o progresso fica salvo neste navegador." },
       { id: "checklist-5", title: "Compartilhe", description: "Copie a mensagem pronta ou gere o PDF depois de revisar o conteúdo." }
     ],
     results: [
       { title: "Categorias de documentos", description: "Agrupam os itens aplicáveis ao perfil selecionado." },
-      { title: "Alertas importantes", description: "Destacam regras de holerite, FGTS, matrícula, conta da empresa ou procuração quando aplicáveis." },
+      { title: "Atenção", description: "Destacam regras de holerite, FGTS, matrícula, conta da empresa ou procuração quando aplicáveis." },
       { title: "Documentos conferidos", description: "Os controles visuais permitem acompanhar quais itens já foram recebidos." },
-      { title: "Regras de Ouro para o Envio", description: "Reforçam formato PDF e prazo recomendado para o envio da documentação." }
+      { title: "Envio", description: "Reforçam formato PDF e prazo recomendado para o envio da documentação." }
     ],
     actions: [
-      { title: "Gerar Checklist", description: "Valida o perfil e cria o resultado documental." },
-      { title: "Copiar Mensagem", description: "Copia uma mensagem formatada para WhatsApp com documentos e alertas." },
+      { title: "Gerar checklist", description: "Valida o perfil e cria o resultado documental." },
+      { title: "Copiar mensagem", description: "Copia uma mensagem formatada para WhatsApp com documentos e alertas." },
       { title: "Gerar PDF", description: "Cria um checklist institucional para o perfil selecionado." },
       { title: "Limpar", description: "Remove seleções, resultado e marcações salvas do checklist." }
     ],

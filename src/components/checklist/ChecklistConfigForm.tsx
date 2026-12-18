@@ -9,177 +9,153 @@ interface Props {
 
 const profileOptions: Array<{ value: ChecklistProfile; label: string; participant: "COMPRADOR" | "VENDEDOR" }> = [
   { value: "COMPRADOR_CLT", label: "Empregado CLT", participant: "COMPRADOR" },
-  { value: "COMPRADOR_AUTONOMO", label: "Profissional Autônomo", participant: "COMPRADOR" },
-  { value: "VENDEDOR_PJ", label: "Pessoa Jurídica", participant: "VENDEDOR" }
+  { value: "COMPRADOR_AUTONOMO", label: "Profissional autônomo", participant: "COMPRADOR" },
+  { value: "VENDEDOR_PJ", label: "Pessoa jurídica", participant: "VENDEDOR" }
 ];
 
 export function ChecklistConfigForm({ form, onChange, errors }: Props) {
   const availableProfiles = profileOptions.filter((option) => !form.participantType || option.participant === form.participantType);
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       {errors.length > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-          {errors.join(" ")}
-        </div>
+        <ul role="alert" className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {errors.map((error) => (
+            <li key={error}>{error}</li>
+          ))}
+        </ul>
       )}
 
-      <div className="surface p-5 sm:p-6">
-        <h2 className="text-base font-bold text-ink">Dados básicos</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <label className="field">
-            <span>Nome do cliente ou processo</span>
-            <input value={form.nome} onChange={(event) => onChange({ nome: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>Tipo de participante</span>
-            <select
+      <div className="surface divide-y divide-slate-100">
+        <fieldset className="p-5 sm:p-6">
+          <legend className="sr-only">Cliente</legend>
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="field">
+              <span>Cliente ou processo</span>
+              <input value={form.nome} onChange={(event) => onChange({ nome: event.target.value })} />
+            </label>
+            <SelectField
+              label="Participante"
               value={form.participantType}
-              onChange={(event) => {
-                const participantType = event.target.value as ChecklistFormData["participantType"];
+              onChange={(value) => {
+                const participantType = value as ChecklistFormData["participantType"];
                 onChange({
                   participantType,
                   profile: participantType === "VENDEDOR" && form.personType === "PJ" ? "VENDEDOR_PJ" : ""
                 });
               }}
-              className="select-field"
             >
               <option value="">Selecione</option>
               <option value="COMPRADOR">Comprador</option>
               <option value="VENDEDOR">Vendedor</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Tipo de pessoa</span>
-            <select
+            </SelectField>
+            <SelectField
+              label="Tipo de pessoa"
               value={form.personType}
-              onChange={(event) => {
-                const personType = event.target.value as ChecklistFormData["personType"];
+              onChange={(value) => {
+                const personType = value as ChecklistFormData["personType"];
                 onChange({
                   personType,
                   profile: form.participantType === "VENDEDOR" && personType === "PJ" ? "VENDEDOR_PJ" : form.profile
                 });
               }}
-              className="select-field"
             >
               <option value="">Selecione</option>
-              <option value="PF">Pessoa Física</option>
-              <option value="PJ">Pessoa Jurídica</option>
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <div className="surface p-5 sm:p-6">
-        <h2 className="text-base font-bold text-ink">Perfil documental</h2>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          {availableProfiles.map((option) => (
-            <label
-              key={option.value}
-              className="flex h-12 cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-ink-soft shadow-sm transition hover:border-slate-300 has-[:checked]:border-goodgreen-500 has-[:checked]:bg-goodgreen-50/60 has-[:checked]:text-goodgreen-800 has-[:checked]:ring-4 has-[:checked]:ring-goodgreen-100"
-            >
-              <input
-                type="radio"
-                checked={form.profile === option.value}
-                onChange={() => onChange({ profile: option.value })}
-                className="h-4 w-4 accent-goodgreen-600"
-              />
-              {option.label}
-            </label>
-          ))}
-          <div className="flex h-12 items-center rounded-lg border border-dashed border-slate-200 px-4 text-sm text-slate-400">
-            Outros perfis em breve
+              <option value="PF">Pessoa física</option>
+              <option value="PJ">Pessoa jurídica</option>
+            </SelectField>
           </div>
-        </div>
-      </div>
+        </fieldset>
 
-      <ComplementaryRulesSection form={form} onChange={onChange} />
+        <fieldset className="p-5 sm:p-6">
+          <legend className="float-left mb-3 w-full text-[13px] font-medium leading-5 text-ink-soft">Perfil</legend>
+          <div className="clear-left flex flex-wrap gap-2">
+            {availableProfiles.map((option) => (
+              <label
+                key={option.value}
+                className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-ink-soft transition hover:border-slate-300 has-[:checked]:border-goodgreen-500 has-[:checked]:bg-goodgreen-50 has-[:checked]:text-goodgreen-800"
+              >
+                <input
+                  type="radio"
+                  name="checklist-profile"
+                  checked={form.profile === option.value}
+                  onChange={() => onChange({ profile: option.value })}
+                  className="h-4 w-4 accent-goodgreen-600"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="p-5 sm:p-6">
+          <legend className="float-left mb-4 w-full text-base font-bold text-ink">Operação</legend>
+          <div className="clear-left grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            <SelectField
+              label="Banco"
+              value={form.banco}
+              onChange={(banco) => onChange({ banco: banco as ChecklistFormData["banco"] })}
+              className="lg:col-span-2"
+            >
+              <option value="NAO_INFORMADO">Não informado</option>
+              <option value="CAIXA">Caixa</option>
+              <option value="INTER">Inter</option>
+              <option value="BRADESCO">Bradesco</option>
+              <option value="ITAU">Itaú</option>
+              <option value="SANTANDER">Santander</option>
+            </SelectField>
+            <SelectField
+              label="Tipo de operação"
+              value={form.tipoOperacao}
+              onChange={(tipoOperacao) => onChange({ tipoOperacao: tipoOperacao as ChecklistFormData["tipoOperacao"] })}
+              className="lg:col-span-4"
+            >
+              <option value="NAO_INFORMADO">Não informado</option>
+              <option value="NOVO">Aquisição de imóvel novo</option>
+              <option value="USADO">Aquisição de imóvel usado</option>
+              <option value="TERRENO">Aquisição de terreno</option>
+            </SelectField>
+            <SelectField
+              label="Usa FGTS?"
+              value={form.usaFgts}
+              onChange={(usaFgts) => onChange({ usaFgts: usaFgts as ChecklistFormData["usaFgts"] })}
+              className="lg:col-span-2"
+            >
+              <option value="NAO">Não</option>
+              <option value="SIM">Sim</option>
+            </SelectField>
+            <SelectField
+              label="Possui procurador?"
+              value={form.possuiProcurador}
+              onChange={(possuiProcurador) =>
+                onChange({ possuiProcurador: possuiProcurador as ChecklistFormData["possuiProcurador"] })
+              }
+              className="lg:col-span-2"
+            >
+              <option value="NAO">Não</option>
+              <option value="SIM">Sim</option>
+            </SelectField>
+            <SelectField
+              label="Matrícula atualizada?"
+              value={form.precisaMatriculaAtualizada}
+              onChange={(precisaMatriculaAtualizada) =>
+                onChange({
+                  precisaMatriculaAtualizada: precisaMatriculaAtualizada as ChecklistFormData["precisaMatriculaAtualizada"]
+                })
+              }
+              className="lg:col-span-2"
+            >
+              <option value="NAO">Não</option>
+              <option value="SIM">Sim</option>
+            </SelectField>
+          </div>
+        </fieldset>
+      </div>
     </section>
   );
 }
 
-function ComplementaryRulesSection({
-  form,
-  onChange
-}: {
-  form: ChecklistFormData;
-  onChange: (patch: Partial<ChecklistFormData>) => void;
-}) {
-  return (
-    <div className="gc-rules-card">
-      <div className="gc-rules-header">
-        <h2 className="gc-rules-title">Regras complementares</h2>
-        <p className="gc-rules-description">Ajustes adicionais que alteram alertas e documentos do checklist.</p>
-      </div>
-
-      <div className="gc-rules-grid">
-        <FormFieldSelect
-          label="Banco pretendido"
-          value={form.banco}
-          onChange={(banco) => onChange({ banco: banco as ChecklistFormData["banco"] })}
-          className="gc-rule-bank"
-        >
-          <option value="NAO_INFORMADO">Não informado</option>
-          <option value="CAIXA">Caixa</option>
-          <option value="INTER">Inter</option>
-          <option value="BRADESCO">Bradesco</option>
-          <option value="ITAU">Itaú</option>
-          <option value="SANTANDER">Santander</option>
-        </FormFieldSelect>
-
-        <FormFieldSelect
-          label="Tipo de operação"
-          value={form.tipoOperacao}
-          onChange={(tipoOperacao) => onChange({ tipoOperacao: tipoOperacao as ChecklistFormData["tipoOperacao"] })}
-          className="gc-rule-operation"
-        >
-          <option value="NAO_INFORMADO">Não informado</option>
-          <option value="NOVO">Aquisição de Imóvel Novo</option>
-          <option value="USADO">Aquisição de Imóvel Usado</option>
-          <option value="TERRENO">Aquisição de Terreno</option>
-        </FormFieldSelect>
-
-        <FormFieldSelect
-          label="Usa FGTS?"
-          value={form.usaFgts}
-          onChange={(usaFgts) => onChange({ usaFgts: usaFgts as ChecklistFormData["usaFgts"] })}
-          className="gc-rule-fgts"
-        >
-          <option value="NAO">Não</option>
-          <option value="SIM">Sim</option>
-        </FormFieldSelect>
-
-        <FormFieldSelect
-          label="Possui procurador?"
-          value={form.possuiProcurador}
-          onChange={(possuiProcurador) =>
-            onChange({ possuiProcurador: possuiProcurador as ChecklistFormData["possuiProcurador"] })
-          }
-          className="gc-rule-proxy"
-        >
-          <option value="NAO">Não</option>
-          <option value="SIM">Sim</option>
-        </FormFieldSelect>
-
-        <FormFieldSelect
-          label="Matrícula atualizada?"
-          value={form.precisaMatriculaAtualizada}
-          onChange={(precisaMatriculaAtualizada) =>
-            onChange({
-              precisaMatriculaAtualizada: precisaMatriculaAtualizada as ChecklistFormData["precisaMatriculaAtualizada"]
-            })
-          }
-          className="gc-rule-registration"
-        >
-          <option value="NAO">Não</option>
-          <option value="SIM">Sim</option>
-        </FormFieldSelect>
-      </div>
-    </div>
-  );
-}
-
-function FormFieldSelect({
+function SelectField({
   label,
   value,
   onChange,
@@ -193,13 +169,9 @@ function FormFieldSelect({
   className?: string;
 }) {
   return (
-    <label className={`gc-rule-field ${className}`}>
-      <span className="gc-rule-label">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="gc-select"
-      >
+    <label className={`field ${className}`}>
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="select-field">
         {children}
       </select>
     </label>

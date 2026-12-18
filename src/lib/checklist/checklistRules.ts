@@ -9,12 +9,12 @@ export const CHECKLIST_RULES: Record<
   }
 > = {
   COMPRADOR_CLT: {
-    label: "Comprador - Empregado CLT",
-    title: "Checklist Documental - Comprador CLT",
+    label: "Comprador CLT",
+    title: "Checklist documental, comprador CLT",
     categories: [
       {
         id: "clt-pessoal-residencial",
-        title: "Documentação Pessoal e Residencial",
+        title: "Documentos pessoais",
         icon: "user",
         items: [
           { id: "rg-cnh", label: "RG/CNH" },
@@ -26,7 +26,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "clt-renda-fiscal",
-        title: "Comprovação de Renda e Fiscal",
+        title: "Renda e imposto",
         icon: "wallet",
         items: [
           { id: "holerites-3", label: "3 últimos holerites" },
@@ -36,7 +36,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "clt-regra-holerite",
-        title: "Regra do Holerite",
+        title: "Regra do holerite",
         icon: "alert",
         items: [],
         alerts: [
@@ -47,12 +47,12 @@ export const CHECKLIST_RULES: Record<
     ]
   },
   COMPRADOR_AUTONOMO: {
-    label: "Comprador - Profissional Autônomo",
-    title: "Checklist Documental - Comprador Autônomo",
+    label: "Comprador autônomo",
+    title: "Checklist documental, comprador autônomo",
     categories: [
       {
         id: "autonomo-identificacao",
-        title: "Identificação e Localização",
+        title: "Identificação e residência",
         icon: "user",
         items: [
           { id: "rg-cnh", label: "RG/CNH" },
@@ -64,7 +64,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "autonomo-financeiro",
-        title: "Evidências Financeiras e Fiscais",
+        title: "Renda e imposto",
         icon: "wallet",
         items: [
           { id: "extratos-3", label: "Extratos bancários dos últimos 3 meses" },
@@ -74,12 +74,12 @@ export const CHECKLIST_RULES: Record<
     ]
   },
   VENDEDOR_PJ: {
-    label: "Vendedor - Pessoa Jurídica",
-    title: "Checklist Documental - Vendedor Pessoa Jurídica",
+    label: "Vendedor pessoa jurídica",
+    title: "Checklist documental, vendedor pessoa jurídica",
     categories: [
       {
         id: "pj-imovel",
-        title: "Documentos Essenciais do Imóvel",
+        title: "Documentos do imóvel",
         icon: "home",
         items: [
           { id: "matricula-30", label: "Matrícula atualizada, máximo 30 dias" },
@@ -96,7 +96,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "pj-empresa",
-        title: "Identificação Jurídica da Empresa",
+        title: "Documentos da empresa",
         icon: "building",
         items: [
           { id: "contrato-social", label: "Contrato social com última alteração consolidada" },
@@ -106,7 +106,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "pj-representantes",
-        title: "Identificação dos Representantes ou Procuradores",
+        title: "Representantes ou procuradores",
         icon: "users",
         items: [
           { id: "rg-cnh", label: "RG/CNH" },
@@ -117,7 +117,7 @@ export const CHECKLIST_RULES: Record<
       },
       {
         id: "pj-bancarios",
-        title: "Dados Bancários para Crédito",
+        title: "Dados bancários",
         icon: "bank",
         items: [
           { id: "banco", label: "Banco" },
@@ -132,7 +132,7 @@ export const CHECKLIST_RULES: Record<
 
 export const FGTS_CATEGORY: ChecklistCategory = {
   id: "fgts",
-  title: "Requisitos para Uso do FGTS",
+  title: "FGTS",
   icon: "piggy",
   items: [
     { id: "pis-fgts", label: "Número do PIS, se aplicável" },
@@ -146,7 +146,7 @@ export const FGTS_CATEGORY: ChecklistCategory = {
 
 export const PROCURADOR_CATEGORY: ChecklistCategory = {
   id: "procurador",
-  title: "Regra para Procuradores",
+  title: "Procurador",
   icon: "file",
   items: [],
   alerts: [
@@ -160,7 +160,7 @@ export const PROCURADOR_CATEGORY: ChecklistCategory = {
 
 export const GOLDEN_RULES: ChecklistCategory = {
   id: "regras-ouro",
-  title: "Regras de Ouro para o Envio",
+  title: "Envio",
   icon: "shield",
   items: [
     { id: "pdf-obrigatorio", label: "Formato obrigatório: PDF" },

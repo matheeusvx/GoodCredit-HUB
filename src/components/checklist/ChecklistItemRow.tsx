@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import { ChecklistItem } from "../../types/checklist";
 
 interface Props {
@@ -9,18 +8,16 @@ interface Props {
 
 export function ChecklistItemRow({ item, checked, onToggle }: Props) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-          checked ? "border-goodgreen-600 bg-goodgreen-600 text-white" : "border-slate-300 bg-white text-transparent"
-        }`}
-        aria-label={`Marcar ${item.label}`}
-      >
-        <Check className="h-3.5 w-3.5" />
-      </button>
-      <span className={checked ? "font-medium text-slate-500 line-through" : "font-medium text-slate-800"}>{item.label}</span>
-    </label>
+    <li>
+      <label className="flex cursor-pointer items-start gap-3 py-2.5 text-sm">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-goodgreen-600"
+        />
+        <span className={checked ? "text-ink-muted line-through" : "text-ink"}>{item.label}</span>
+      </label>
+    </li>
   );
 }
