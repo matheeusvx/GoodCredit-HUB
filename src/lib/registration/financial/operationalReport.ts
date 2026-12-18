@@ -140,7 +140,7 @@ export function calculateCashFlowReport(
     (costPending(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents) ? financialCase.itbiAmountCents : 0) +
     (costPending(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents) ? financialCase.registryCostsCents : 0), 0);
   const divergenceCount = filteredRecords.filter(({ financialCase, metrics }) => metrics.complementRequiredCents > 0 || (Boolean(financialCase.financialFinalizedAt) && metrics.outstandingTotalCents > 0)).length;
-  const paymentWithoutFundsCount = filteredRecords.filter(({ metrics }) => metrics.complementRequiredCents > 0).length;
+  const paymentWithoutFundsCount = filteredRecords.filter(({ metrics }) => metrics.costBalanceCents < 0).length;
   const reconciledCount = filteredRecords.filter(({ metrics }) => metrics.status === "CONCILIATED" || metrics.status === "COMPLETED").length;
   const expenseToIncomePercent = netIncomeCents > 0 ? ((operationalExpensesCents + refundsCents) / netIncomeCents) * 100 : null;
 

@@ -36,10 +36,16 @@ export function calculateRegistrationFinancialMetrics(
   const negativeAdjustmentsCents = sum(transactions, (item) => item.transactionType === "ADJUSTMENT" && item.adjustmentDirection === "NEGATIVE");
   const customerInterestCents = income.reduce((total, item) => total + item.customerInterestCents, 0);
   const customerTotalPaidCents = income.reduce((total, item) => total + Math.max(item.customerTotalPaidCents, item.amountCents), 0);
-  const advisoryPendingCents = Math.max(financialCase.advisoryFeeExpectedCents - advisoryReceivedCents, 0);
-  const costBalanceCents = costFundsReceivedCents + positiveAdjustmentsCents - goodCreditExpensesCents - refundsCents - negativeAdjustmentsCents;
+  const agreed = financialCase.agreedTotalCents ?? 0;
+  const postedCostExpensesCents = sum(transactions, (item) => item.transactionType === "EXPENSE" && costKind(item) !== null);
+  const netExpenses = goodCreditExpensesCents + refundsCents + negativeAdjustmentsCents - positiveAdjustmentsCents;
+  // Only the part paid out of GoodCredit's own funds reduces the advisory fee.
+  const absorbedCosts = agreed || financialCase.paymentStatus === "REIMBURSEMENT" ? 0
+    : Math.max(0, postedCostExpensesCents - costFundsReceivedCents - positiveAdjustmentsCents);
+  const advisoryPendingCents = Math.max(financialCase.advisoryFeeExpectedCents - absorbedCosts - advisoryReceivedCents, 0);
+  const costBalanceCents = costFundsReceivedCents - netExpenses;
   const availableBalanceCents = Math.max(costBalanceCents, 0);
-  const complementRequiredCents = Math.max(-costBalanceCents, 0);
+  const complementRequiredCents = Math.max(-costBalanceCents - absorbedCosts, 0);
 
   const plannedExpense = (status: string | null, amount: number, kind: "ITBI" | "REGISTRY_FEES") => {
     if (status !== "DUE_BY_GOODCREDIT" && status !== "PAID_BY_GOODCREDIT") return 0;
@@ -49,22 +55,20 @@ export function calculateRegistrationFinancialMetrics(
   const plannedExpensesCents =
     plannedExpense(financialCase.itbiPaymentStatus, financialCase.itbiAmountCents, "ITBI") +
     plannedExpense(financialCase.registryCostsPaymentStatus, financialCase.registryCostsCents, "REGISTRY_FEES");
-  const agreed = financialCase.agreedTotalCents ?? 0;
   const received = advisoryReceivedCents + costFundsReceivedCents;
-  const netExpenses = goodCreditExpensesCents + refundsCents + negativeAdjustmentsCents - positiveAdjustmentsCents;
-  // Without a closed price, the client still owes the cost funds GoodCredit will need, or what it already spent beyond them.
-  const costFundsDueCents = Math.max(0, expectedCostFundsCents(financialCase) - costFundsReceivedCents);
+  const expectedCosts = expectedCostFundsCents(financialCase);
+  const costFundsDueCents = Math.max(0, expectedCosts - costFundsReceivedCents - absorbedCosts);
   const outstandingTotalCents = agreed ? Math.max(0, agreed - received) : advisoryPendingCents + Math.max(costFundsDueCents, complementRequiredCents);
-  // Without a closed price the client reimburses every cost, so the forecast counts what is still
-  // to come in (outstanding) and the costs still to go out (planned, or expected but not yet posted).
-  const postedCostExpensesCents = sum(transactions, (item) => item.transactionType === "EXPENSE" && costKind(item) !== null);
-  const costsStillToPayCents = Math.max(plannedExpensesCents, expectedCostFundsCents(financialCase) - postedCostExpensesCents);
-  const forecastRevenueCents = received + outstandingTotalCents;
+  const costsStillToPayCents = Math.max(plannedExpensesCents, expectedCosts - postedCostExpensesCents);
+  // Forecast from gross revenue so paid costs are deducted only once, even on a loss.
+  const forecastRevenueCents = Math.max(financialCase.advisoryFeeExpectedCents, advisoryReceivedCents)
+    + costFundsReceivedCents + Math.max(costFundsDueCents, complementRequiredCents);
   const metricsWithoutStatus = {
     cashResultCents: received - netExpenses,
+    absorbedCostsCents: absorbedCosts,
     plannedExpensesCents,
     projectedProfitCents: agreed ? agreed - netExpenses - plannedExpensesCents
-      : forecastRevenueCents ? forecastRevenueCents - netExpenses - costsStillToPayCents : null,
+      : forecastRevenueCents || absorbedCosts ? forecastRevenueCents - netExpenses - costsStillToPayCents : null,
     outstandingTotalCents,
     advisoryReceivedCents,
     advisoryPendingCents,
@@ -103,7 +107,7 @@ function deriveRegistrationFinancialStatus(
     if (metrics.directCustomerPaymentsCents > 0) return "DIRECT_COSTS_REGISTERED";
     return "ADVISORY_RECEIVED";
   }
-  if (finalized && metrics.costBalanceCents === 0 && metrics.advisoryPendingCents === 0) return "CONCILIATED";
+  if (finalized && metrics.costBalanceCents + metrics.absorbedCostsCents === 0 && metrics.outstandingTotalCents === 0) return "CONCILIATED";
   if (metrics.complementRequiredCents > 0) return "COMPLEMENT_REQUIRED";
   if (finalized && metrics.availableBalanceCents > 0) return "VALUE_TO_REFUND";
   if (metrics.costFundsReceivedCents === 0 && metrics.advisoryReceivedCents === 0) return "AWAITING_PAYMENT";

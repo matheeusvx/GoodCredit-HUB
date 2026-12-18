@@ -153,8 +153,29 @@ describe("cálculos do Balancete Cartorial", () => {
     expect(dashboard.pendingAdvisoryCents).toBe(200_000);
   });
 
-  it("sem preço fechado, o lucro previsto não cai quando a GoodCredit adianta o ITBI", () => {
-    const base = financialCase({ itbiAmountCents: 150_000 });
+  it("desconta ITBI e cartório da assessoria uma única vez", () => {
+    const item = financialCase({ advisoryFeeExpectedCents: 1_830_000, collectionStatus: "DO_NOT_CHARGE",
+      itbiAmountCents: 455_878, itbiPaymentStatus: "PAID_BY_GOODCREDIT",
+      registryCostsCents: 277_176, registryCostsPaymentStatus: "PAID_BY_GOODCREDIT" });
+    const entries = [
+      transaction("EXPENSE", 455_878, { referenceNumber: "AUTO:ITBI" }),
+      transaction("EXPENSE", 277_176, { referenceNumber: "AUTO:REGISTRY_FEES" })
+    ];
+    const metrics = calculateRegistrationFinancialMetrics(item, entries);
+    expect(metrics).toMatchObject({ outstandingTotalCents: 1_096_946, advisoryPendingCents: 1_096_946,
+      projectedProfitCents: 1_096_946, absorbedCostsCents: 733_054, complementRequiredCents: 0,
+      cashResultCents: -733_054, status: "AWAITING_PAYMENT" });
+    expect(suggestReceipt(item, metrics)).toEqual({ advisory: 1_096_946, costs: 0 });
+    const partial = transaction("INCOME", 100_000, { advisoryAllocationCents: 100_000 });
+    expect(calculateRegistrationFinancialMetrics(item, [...entries, partial]).outstandingTotalCents).toBe(996_946);
+    const funds = transaction("INCOME", 100_000, { costAllocationCents: 100_000 });
+    expect(calculateRegistrationFinancialMetrics(item, [...entries, funds]).outstandingTotalCents).toBe(1_196_946);
+    expect(calculateRegistrationFinancialMetrics({ ...item, advisoryFeeExpectedCents: 500_000 }, entries))
+      .toMatchObject({ outstandingTotalCents: 0, projectedProfitCents: -233_054 });
+  });
+
+  it("mantém o ITBI a receber quando o pagamento é por reembolso", () => {
+    const base = financialCase({ itbiAmountCents: 150_000, paymentStatus: "REIMBURSEMENT" });
     const advisory = transaction("INCOME", 200_000, { advisoryAllocationCents: 200_000 });
     const pending = calculateRegistrationFinancialMetrics({ ...base, itbiPaymentStatus: "PENDING" }, [advisory]);
     expect(pending.projectedProfitCents).toBe(200_000);

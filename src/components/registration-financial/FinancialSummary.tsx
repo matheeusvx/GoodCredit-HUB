@@ -20,6 +20,7 @@ export function FinancialSummary({ metrics, collection, action }: { metrics: Reg
       <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:flex sm:flex-wrap">
           <Figure label="A receber" value={formatCentsBRL(toReceive)} lead tone={toReceive > 0 ? "amber" : undefined} />
+          {metrics.absorbedCostsCents > 0 && <Figure label="Custas descontadas da assessoria" value={formatCentsBRL(metrics.absorbedCostsCents)} />}
           <Figure label="Lucro previsto" value={metrics.projectedProfitCents == null ? "—" : formatCentsBRL(metrics.projectedProfitCents)} tone={(metrics.projectedProfitCents ?? 0) < 0 ? "red" : undefined} />
           <Figure label="Saldo de custas" value={formatCentsBRL(metrics.availableBalanceCents)} />
           {metrics.plannedExpensesCents > 0 && <Figure label="Custas a pagar" value={formatCentsBRL(metrics.plannedExpensesCents)} />}

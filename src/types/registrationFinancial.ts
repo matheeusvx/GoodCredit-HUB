@@ -109,6 +109,7 @@ export interface RegistrationFinancialMetrics {
   projectedProfitCents: number | null;
   cashResultCents: number;
   plannedExpensesCents: number;
+  absorbedCostsCents: number;
   outstandingTotalCents: number;
   advisoryReceivedCents: number;
   advisoryPendingCents: number;
