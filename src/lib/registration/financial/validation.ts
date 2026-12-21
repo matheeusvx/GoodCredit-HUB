@@ -1,9 +1,11 @@
+import { todayInSaoPaulo } from "./dates";
 import type { RegistrationFinancialCaseInput, RegistrationFinancialTransactionInput } from "../../../types/registrationFinancial";
 
 export function validateRegistrationFinancialCase(input: RegistrationFinancialCaseInput): string[] {
   const errors: string[] = [];
   if (!input.clientName.trim()) errors.push("Informe o nome do cliente.");
-  if (!input.openedAt) errors.push("Informe a data de abertura.");
+  if (!input.openedAt) errors.push("Informe a data de início na GoodCredit.");
+  if (input.openedAt > todayInSaoPaulo()) errors.push("O início do atendimento não pode ser no futuro.");
   if (input.advisoryFeeExpectedCents < 0) errors.push("O valor da assessoria não pode ser negativo.");
   if ([input.estimatedItbiCents, input.estimatedRegistryCents, input.estimatedOtherCostsCents, input.itbiAmountCents, input.registryCostsCents].some((value) => value < 0)) {
     errors.push("Os valores estimados não podem ser negativos.");

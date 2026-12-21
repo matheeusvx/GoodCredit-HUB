@@ -198,6 +198,9 @@ export function RegistrationFinancialEditorPage({ caseId }: { caseId: string }) 
           <Field label="Cliente" className="xl:col-span-2" error={!input.clientName.trim() ? "Informe o nome do cliente." : undefined}><Text value={input.clientName} onChange={(value) => set("clientName", value)} disabled={locked} /></Field>
           <Field label="Referência do processo"><Text value={input.processReference} onChange={(value) => set("processReference", value)} disabled={locked} /></Field>
           <Field label="Cidade"><Text value={input.city} onChange={(value) => set("city", value)} disabled={locked} /></Field>
+          <Field label="Início do atendimento na GoodCredit">
+            <input type="date" required max={todayInSaoPaulo()} value={input.openedAt} onChange={event => set("openedAt", event.target.value)} disabled={locked} className={INPUT} />
+          </Field>
           <Field label="Data de assinatura"><DateInput value={input.signingDate} onChange={(value) => set("signingDate", value)} disabled={locked} /></Field>
           <Field label="Indicação"><Text value={input.referralSource} onChange={(value) => set("referralSource", value)} disabled={locked} list="referral-list" /></Field>
           <Field label="Agência/Banco"><Text value={input.bankBranch} onChange={(value) => set("bankBranch", value)} disabled={locked} list="bank-list" /></Field>

@@ -188,3 +188,16 @@ describe("filtros da lista de processos", () => {
     expect(items[0].financialCase.id).toBe("1");
   });
 });
+
+describe("resultado mensal do atendimento", () => {
+  it("considera o caixa de todo o processo, mesmo no relatório de um único mês", () => {
+    const item = newCase({ openedAt: "2026-10-20", financialFinalizedAt: "2026-12-12T12:00:00Z" });
+    const view = snapshot(item, [
+      tx("INCOME", 1_830_000, { transactionDate: "2026-10-21", advisoryAllocationCents: 1_830_000 }),
+      tx("EXPENSE", 733_054, { category: "ITBI", transactionDate: "2026-12-10" })
+    ]);
+    expect(view.metrics).toMatchObject({ serviceMonths: 3, cashResultCents: 1_096_946, monthlyCashCents: 365_649 });
+    expect(view.report.processes[0]).toMatchObject({ openedAt: "2026-10-20", serviceMonths: 3, monthlyCashCents: 365_649 });
+    expect(view.csv).toContain("20/10/2026");
+  });
+});

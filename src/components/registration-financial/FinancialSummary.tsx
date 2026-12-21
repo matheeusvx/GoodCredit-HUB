@@ -29,6 +29,16 @@ export function FinancialSummary({ metrics, collection, action }: { metrics: Reg
         </dl>
         {action}
       </div>
+      {metrics.serviceMonths > 0 && (
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <dl className="flex flex-wrap gap-x-8 gap-y-3">
+            <Figure label="Tempo de atendimento" value={metrics.serviceMonths === 1 ? "1 mês" : metrics.serviceMonths + " meses"} />
+            <Figure label="Resultado médio mensal" value={formatCentsBRL(metrics.monthlyCashCents ?? 0)} tone={(metrics.monthlyCashCents ?? 0) < 0 ? "red" : undefined} />
+            {metrics.monthlyProjectedProfitCents != null && <Figure label="Lucro previsto por mês" value={formatCentsBRL(metrics.monthlyProjectedProfitCents)} />}
+          </dl>
+          <p className="mt-2 text-xs text-ink-muted">A média divide o resultado de caixa pelos meses de atendimento, incluindo o primeiro e o último.</p>
+        </div>
+      )}
     </section>
   );
 }

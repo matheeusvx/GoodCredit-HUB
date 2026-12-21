@@ -100,6 +100,7 @@ export function calculateProcessSummary(
     return {
       caseId: financialCase.id, clientName: financialCase.clientName, processReference: financialCase.processReference,
       receivedCents, paidCents, balanceCents: receivedCents - paidCents,
+      openedAt: financialCase.openedAt, serviceMonths: metrics.serviceMonths, monthlyCashCents: metrics.monthlyCashCents,
       projectedProfitCents: metrics.projectedProfitCents,
       pendingReceivableCents: metrics.outstandingTotalCents,
       refundableCents: metrics.status === "VALUE_TO_REFUND" ? metrics.availableBalanceCents : 0,

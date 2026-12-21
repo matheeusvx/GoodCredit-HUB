@@ -35,6 +35,8 @@ export async function generateRegistrationFinancialPdf(detail: RegistrationFinan
   pdf.setTextColor(15, 118, 76); line("GOODCREDIT HUB", 11, true);
   pdf.setTextColor(15, 23, 42); line("Balancete Cartorial", 20, true);
   line(`Cliente: ${detail.financialCase.clientName}`, 11, true);
+  line(`Início na GoodCredit: ${formatDateBR(detail.financialCase.openedAt)} | Meses de atendimento: ${detail.metrics.serviceMonths}`);
+  if (detail.metrics.monthlyCashCents != null) line(`Resultado médio mensal: ${formatCentsBRL(detail.metrics.monthlyCashCents)}`);
   line(`Número de controle: ${detail.financialCase.controlNumber ?? "Não informado"} | Assinatura: ${detail.financialCase.signingDate ? new Date(`${detail.financialCase.signingDate}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada"}`);
   line(`Processo: ${detail.financialCase.processReference || "Não informado"}`);
   line(`Cartório: ${detail.financialCase.registryOffice || "Não informado"} | Cidade: ${detail.financialCase.city || "Não informada"}`);

@@ -1,3 +1,4 @@
+import { serviceMonths, monthlyAverage } from "./serviceMonths";
 import type {
   RegistrationFinancialCase,
   RegistrationFinancialMetrics,
@@ -63,12 +64,18 @@ export function calculateRegistrationFinancialMetrics(
   // Forecast from gross revenue so paid costs are deducted only once, even on a loss.
   const forecastRevenueCents = Math.max(financialCase.advisoryFeeExpectedCents, advisoryReceivedCents)
     + costFundsReceivedCents + Math.max(costFundsDueCents, complementRequiredCents);
+  const cashResultCents = received - netExpenses;
+  const projectedProfitCents = agreed ? agreed - netExpenses - plannedExpensesCents
+    : forecastRevenueCents || absorbedCosts ? forecastRevenueCents - netExpenses - costsStillToPayCents : null;
+  const months = serviceMonths(financialCase);
   const metricsWithoutStatus = {
-    cashResultCents: received - netExpenses,
+    cashResultCents,
     absorbedCostsCents: absorbedCosts,
     plannedExpensesCents,
-    projectedProfitCents: agreed ? agreed - netExpenses - plannedExpensesCents
-      : forecastRevenueCents || absorbedCosts ? forecastRevenueCents - netExpenses - costsStillToPayCents : null,
+    projectedProfitCents,
+    serviceMonths: months,
+    monthlyCashCents: monthlyAverage(cashResultCents, months),
+    monthlyProjectedProfitCents: monthlyAverage(projectedProfitCents, months),
     outstandingTotalCents,
     advisoryReceivedCents,
     advisoryPendingCents,

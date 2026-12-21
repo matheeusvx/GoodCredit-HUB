@@ -1,11 +1,12 @@
+import { formatDateBR } from "./dates";
 import { jsPDF } from "jspdf";
 import type { RegistrationCashFlowReport, RegistrationFinancialReportFilters } from "../../../types/registrationFinancial";
 import { formatCentsBRL } from "./money";
 
 export function downloadFinancialReportCsv(report: RegistrationCashFlowReport, filters: RegistrationFinancialReportFilters): void {
-  const rows = [["Tipo","Descrição","Entradas","Saídas","Saldo","Lucro previsto do processo"], ...report.categories.map(item=>["Categoria",item.category,formatCentsBRL(item.incomeCents),formatCentsBRL(item.expenseCents),formatCentsBRL(item.balanceCents),""]), ...report.processes.map(item=>["Processo",`${item.clientName} - ${item.processReference}`,formatCentsBRL(item.receivedCents),formatCentsBRL(item.paidCents),formatCentsBRL(item.balanceCents),item.projectedProfitCents == null ? "" : formatCentsBRL(item.projectedProfitCents)])];
+  const rows = [["Tipo","Descrição","Entradas","Saídas","Saldo","Lucro previsto do processo","Início na GoodCredit","Meses de atendimento","Resultado médio mensal do atendimento"], ...report.categories.map(item=>["Categoria",item.category,formatCentsBRL(item.incomeCents),formatCentsBRL(item.expenseCents),formatCentsBRL(item.balanceCents),"","","",""]), ...report.processes.map(item=>["Processo",`${item.clientName} - ${item.processReference}`,formatCentsBRL(item.receivedCents),formatCentsBRL(item.paidCents),formatCentsBRL(item.balanceCents),item.projectedProfitCents == null ? "" : formatCentsBRL(item.projectedProfitCents),formatDateBR(item.openedAt),String(item.serviceMonths),item.monthlyCashCents == null ? "" : formatCentsBRL(item.monthlyCashCents)])];
   for (const { bank, amountCents } of report.advisoryByBank) {
-    rows.push(["Assessoria por banco", /^[=+@-]/.test(bank) ? "'" + bank : bank, formatCentsBRL(amountCents), "", "", ""]);
+    rows.push(["Assessoria por banco", /^[=+@-]/.test(bank) ? "'" + bank : bank, formatCentsBRL(amountCents), "", "", "", "", "", ""]);
   }
   const csv="\uFEFF"+rows.map(row=>row.map(value=>`"${String(value).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=`relatorio-financeiro-${filters.startDate}-${filters.endDate}.csv`;a.click();URL.revokeObjectURL(url);
@@ -22,6 +23,13 @@ export function generateFinancialReportPdf(report: RegistrationCashFlowReport, f
   if (report.advisoryByBank.length) {
     line("Assessoria recebida por banco", 13, true);
     report.advisoryByBank.forEach(({ bank, amountCents }) => line(`${bank}: ${formatCentsBRL(amountCents)}`));
+  }
+  if (report.processes.length) {
+    line("Resultado médio mensal do atendimento completo", 13, true);
+    for (const item of report.processes) {
+      const average = item.monthlyCashCents == null ? "—" : formatCentsBRL(item.monthlyCashCents);
+      line(`${item.clientName} · Início em ${formatDateBR(item.openedAt)} · ${item.serviceMonths} mês(es) · ${average}/mês`);
+    }
   }
   const forecasts = report.processes.filter(item => item.projectedProfitCents != null);
   if (forecasts.length) {

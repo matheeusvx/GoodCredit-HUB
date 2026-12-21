@@ -3,7 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { useAuth } from "../../contexts/AuthContext";
 import { DERIVED_COLLECTION_LABELS } from "../../lib/registration/financial/collectionStatus";
 import { REGISTRATION_FINANCIAL_STATUS_LABELS } from "../../lib/registration/financial/constants";
-import { monthRange, todayInSaoPaulo } from "../../lib/registration/financial/dates";
+import { formatDateBR, monthRange, todayInSaoPaulo } from "../../lib/registration/financial/dates";
 import { formatCentsBRL } from "../../lib/registration/financial/money";
 import { calculateCashFlowReport } from "../../lib/registration/financial/operationalReport";
 import { IQ_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../lib/registration/financial/operationalConstants";
@@ -138,16 +138,17 @@ export function FinancialReportTab({ records, transactions }: { records: Registr
           <option value="PENDING_DESC">Mais a receber</option><option value="PROFIT_DESC">Maior lucro previsto</option><option value="INCOME_DESC">Mais recebido no período</option><option value="CLIENT">Cliente (A–Z)</option>
         </select>}>
         <div className="relative -mx-5 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <p className="mb-2 px-5 text-xs text-ink-muted">O resultado médio mensal considera todo o atendimento, independentemente do período filtrado.</p>
+          <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="border-y border-slate-200 bg-slate-50 text-[13px] text-ink-muted">
-              <tr>{["Cliente", "Situação", "Lucro previsto", "Recebido", "Pago", "A receber", "A devolver"].map((header, index) => <th key={header} className={`px-5 py-2.5 font-medium ${index > 1 ? "text-right" : ""}`}>{header}</th>)}</tr>
+              <tr>{["Cliente", "Situação", "Resultado médio mensal", "Lucro previsto", "Recebido", "Pago", "A receber", "A devolver"].map((header, index) => <th key={header} className={`px-5 py-2.5 font-medium ${index > 1 ? "text-right" : ""}`}>{header}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {processes.map((item) => (
                 <tr key={item.caseId}>
-                  <td className="px-5 py-2.5"><p className="font-medium text-ink">{item.clientName}</p>{item.processReference && <p className="text-xs text-ink-muted">{item.processReference}</p>}</td>
+                  <td className="px-5 py-2.5"><p className="font-medium text-ink">{item.clientName}</p>{item.processReference && <p className="text-xs text-ink-muted">{item.processReference}</p>}<p className="whitespace-nowrap text-xs text-ink-muted">Início em {formatDateBR(item.openedAt)} · {item.serviceMonths === 1 ? "1 mês" : item.serviceMonths + " meses"}</p></td>
                   <td className="px-5 py-2.5 text-ink-soft">{REGISTRATION_FINANCIAL_STATUS_LABELS[item.status]}</td>
-                  {[item.projectedProfitCents, item.receivedCents, item.paidCents, item.pendingReceivableCents, item.refundableCents].map((value, index) =>
+                  {[item.monthlyCashCents, item.projectedProfitCents, item.receivedCents, item.paidCents, item.pendingReceivableCents, item.refundableCents].map((value, index) =>
                     <td key={index} className="px-5 py-2.5 text-right tabular-nums">{value == null ? "—" : formatCentsBRL(value)}</td>)}
                 </tr>
               ))}

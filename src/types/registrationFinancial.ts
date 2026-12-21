@@ -110,6 +110,9 @@ export interface RegistrationFinancialMetrics {
   cashResultCents: number;
   plannedExpensesCents: number;
   absorbedCostsCents: number;
+  serviceMonths: number;
+  monthlyCashCents: number | null;
+  monthlyProjectedProfitCents: number | null;
   outstandingTotalCents: number;
   advisoryReceivedCents: number;
   advisoryPendingCents: number;
@@ -199,6 +202,9 @@ export interface RegistrationCategorySummary {
 }
 
 export interface RegistrationProcessSummary {
+  openedAt: string;
+  serviceMonths: number;
+  monthlyCashCents: number | null;
   projectedProfitCents: number | null;
   caseId: string;
   clientName: string;
